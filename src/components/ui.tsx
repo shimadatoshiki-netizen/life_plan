@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
 import { formatSignedYen, formatYen } from '../domain/money.ts'
 
 export function Card({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
@@ -36,6 +36,41 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <span className="muted">{label}</span>
       {children}
     </label>
+  )
+}
+
+export function TextInput({
+  value,
+  onChange,
+  className = 'field',
+  ...rest
+}: {
+  value: string
+  onChange: (next: string) => void
+  className?: string
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>) {
+  const ref = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const input = ref.current
+    if (!input || document.activeElement === input) return
+    if (input.value !== value) input.value = value
+  }, [value])
+
+  return (
+    <input
+      {...rest}
+      ref={ref}
+      className={className}
+      type="text"
+      lang="ja"
+      inputMode="text"
+      autoCapitalize="off"
+      autoCorrect="on"
+      enterKeyHint="done"
+      defaultValue={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    />
   )
 }
 

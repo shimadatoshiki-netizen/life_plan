@@ -59,6 +59,7 @@ export interface CashflowItem {
   id: string
   month: string
   name: string
+  group: string
   kind: CashflowKind
   amount: Yen
   status: ItemStatus
@@ -69,6 +70,7 @@ export interface CashflowItem {
 export interface RecurringItem {
   id: string
   name: string
+  group: string
   kind: CashflowKind
   amount: Yen
   active: boolean
@@ -80,6 +82,7 @@ export type TemplateKind = 'normal' | 'extra' | 'custom'
 export interface TemplateItem {
   id: string
   name: string
+  group: string
   kind: CashflowKind
   amount: Yen
 }
@@ -164,6 +167,8 @@ export interface ScenarioTrack {
   savedOn: string
   reason: string
   assumptions: ScenarioAssumptions
+  living: Yen
+  investment: Yen
 }
 
 export interface Scenario {

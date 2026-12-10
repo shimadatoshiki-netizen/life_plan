@@ -70,8 +70,8 @@ export function SettingsPage() {
           />
         </label>
       </Card>
-      <Card title="まだ変えない表示">
-        <p className="text-sm">ウィジェットのサイズ、集計期間、個人と世帯の範囲、グラフと表の切替は Phase 3 です。ホームでは表示のオンオフと並びだけ保存できます。</p>
+      <Card title="世帯の記録">
+        <p className="text-sm">ホームの表示範囲で世帯を選ぶと、その枠は空になります。資産と収支の保存は個人のままです。サイズ、期間、グラフと表の切替はホームの表示で保存します。</p>
       </Card>
     </div>
   )

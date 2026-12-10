@@ -18,7 +18,7 @@ export function HistoryPage() {
         </ul>
       </Card>
       <Card title="シナリオの履歴">
-        <p className="text-sm">当初計画、最新予測、修正案の保存と変更理由は Phase 2 です。この一覧には入れていません。</p>
+        <p className="text-sm">修正案を残すと、上の記録に理由が出ます。当初計画と最新予測の別履歴はまだありません。</p>
       </Card>
     </div>
   )

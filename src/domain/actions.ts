@@ -1,7 +1,8 @@
-import { normalizeDashboard, moveWidget, setWidgetVisible } from './dashboard.ts'
+import { configureWidget, moveWidget, normalizeDashboard, setWidgetVisible } from './dashboard.ts'
 import { createId, nowIso } from './ids.ts'
-import { CASHFLOW_KINDS } from './labels.ts'
-import { isIsoDate, isMonth, monthOf } from './months.ts'
+import { CASHFLOW_KINDS, KIND_LABEL } from './labels.ts'
+import { isReturnBps, PLAN_SCENARIO_ID } from '../engine/plan.ts'
+import { isIsoDate, isMonth, monthOf, todayIso } from './months.ts'
 import { isYen } from './money.ts'
 import { createEmptyData, createSampleData } from './sample.ts'
 import type {
@@ -9,10 +10,14 @@ import type {
   Asset,
   AssetSnapshot,
   CashflowItem,
+  CashflowKind,
   HistoryEvent,
   RecurringItem,
+  Scenario,
+  ScenarioTrack,
   Template,
   Theme,
+  WidgetConfig,
   WidgetId,
 } from './types.ts'
 
@@ -89,6 +94,27 @@ export function saveAsset(data: AppData, draft: Asset, mode: 'create' | 'edit'):
   return succeed(withHistory(next, `資産「${asset.name}」を更新しました`))
 }
 
+function copiedAssetName(name: string, taken: Set<string>): string {
+  const base = `${name}のコピー`
+  if (!taken.has(base)) return base
+  let index = 2
+  while (taken.has(`${base}${index}`)) index += 1
+  return `${base}${index}`
+}
+
+export function duplicateAsset(data: AppData, id: string): ActionResult {
+  const asset = data.assets.find((item) => item.id === id)
+  if (!asset) return fail('資産が見つかりません')
+  const name = copiedAssetName(asset.name, new Set(data.assets.map((item) => item.name)))
+  const copy: Asset = { ...asset, id: createId(), name }
+  const next: AppData = {
+    ...data,
+    assets: [...data.assets, copy],
+    snapshots: upsertSnapshot(data.snapshots, copy),
+  }
+  return succeed(withHistory(next, `資産「${asset.name}」を「${name}」としてコピーしました`))
+}
+
 export function removeAsset(data: AppData, id: string): ActionResult {
   const asset = data.assets.find((item) => item.id === id)
   if (!asset) return fail('資産が見つかりません')
@@ -134,7 +160,7 @@ export function saveItem(data: AppData, item: CashflowItem): ActionResult {
   if (!isMonth(item.month)) return fail('月が正しくありません')
   if (!isYen(item.amount)) return fail('金額は0以上の整数にしてください')
   if (!CASHFLOW_KINDS.includes(item.kind)) return fail('区分が正しくありません')
-  const nextItem: CashflowItem = { ...item, name, scope: 'personal' }
+  const nextItem: CashflowItem = { ...item, name, group: item.group.trim(), scope: 'personal' }
   const exists = data.items.some((current) => current.id === item.id)
   const items = exists
     ? data.items.map((current) => (current.id === item.id ? nextItem : current))
@@ -165,6 +191,27 @@ export function copyMonth(data: AppData, from: string, to: string): ActionResult
   )
 }
 
+export function copyKind(data: AppData, from: string, to: string, kind: CashflowKind): ActionResult {
+  if (!isMonth(from) || !isMonth(to)) return fail('月が正しくありません')
+  if (!CASHFLOW_KINDS.includes(kind)) return fail('区分が正しくありません')
+  if (from === to) return fail('同じ月にはコピーできません')
+  const source = data.items.filter((item) => item.month === from && item.kind === kind)
+  if (source.length === 0) return fail('コピーする明細がありません')
+  if (data.items.some((item) => item.month === to && item.kind === kind)) {
+    return fail('コピー先には同じ区分の明細があるため、コピーしませんでした')
+  }
+  const clones: CashflowItem[] = source.map((item) => ({
+    ...item,
+    id: createId(),
+    month: to,
+    status: 'suggested',
+    source: 'copied',
+  }))
+  return succeed(
+    withHistory({ ...data, items: [...data.items, ...clones] }, `${from} の${KIND_LABEL[kind]}を ${to} へ候補としてコピーしました`),
+  )
+}
+
 export function applyTemplate(data: AppData, templateId: string, month: string): ActionResult {
   if (!isMonth(month)) return fail('月が正しくありません')
   const template = data.templates.find((item) => item.id === templateId)
@@ -177,6 +224,7 @@ export function applyTemplate(data: AppData, templateId: string, month: string):
     id: createId(),
     month,
     name: item.name,
+    group: item.group,
     kind: item.kind,
     amount: item.amount,
     status: 'suggested',
@@ -199,6 +247,7 @@ export function insertRecurring(data: AppData, month: string): ActionResult {
     id: createId(),
     month,
     name: item.name,
+    group: item.group,
     kind: item.kind,
     amount: item.amount,
     status: 'suggested',
@@ -231,7 +280,7 @@ export function saveTemplate(data: AppData, template: Template): ActionResult {
   const next: Template = {
     ...template,
     name,
-    items: template.items.map((item) => ({ ...item, name: item.name.trim() })),
+    items: template.items.map((item) => ({ ...item, name: item.name.trim(), group: item.group.trim() })),
   }
   const exists = data.templates.some((item) => item.id === template.id)
   const templates = exists
@@ -267,7 +316,7 @@ export function templateFromMonth(data: AppData, month: string, name: string): A
     id: createId(),
     name: trimmed,
     kind: 'custom',
-    items: source.map((item) => ({ id: createId(), name: item.name, kind: item.kind, amount: item.amount })),
+    items: source.map((item) => ({ id: createId(), name: item.name, group: item.group, kind: item.kind, amount: item.amount })),
   }
   return succeed({ ...data, templates: [...data.templates, template] })
 }
@@ -276,7 +325,7 @@ export function saveRecurring(data: AppData, item: RecurringItem): ActionResult 
   const name = item.name.trim()
   if (!name) return fail('名前を入力してください')
   if (!isYen(item.amount)) return fail('金額は0以上の整数にしてください')
-  const next: RecurringItem = { ...item, name, scope: 'personal' }
+  const next: RecurringItem = { ...item, name, group: item.group.trim(), scope: 'personal' }
   const exists = data.recurring.some((current) => current.id === item.id)
   const recurring = exists
     ? data.recurring.map((current) => (current.id === next.id ? next : current))
@@ -289,12 +338,49 @@ export function removeRecurring(data: AppData, id: string): ActionResult {
   return succeed({ ...data, recurring: data.recurring.filter((item) => item.id !== id) })
 }
 
+export function savePlanRevision(
+  data: AppData,
+  draft: { living: number; investment: number; expectedReturnBps: number },
+): ActionResult {
+  if (!isYen(draft.living) || !isYen(draft.investment)) return fail('金額は0以上の整数にしてください')
+  if (!isReturnBps(draft.expectedReturnBps)) return fail('利回りは0%から20%にしてください')
+  const track: ScenarioTrack = {
+    savedOn: todayIso(),
+    reason: 'スライダーの修正案',
+    assumptions: { expectedReturnBps: draft.expectedReturnBps, inflationBps: 0 },
+    living: draft.living,
+    investment: draft.investment,
+  }
+  const current = data.scenarios.find((scenario) => scenario.id === PLAN_SCENARIO_ID)
+  const next: Scenario = current
+    ? { ...current, revision: track }
+    : { id: PLAN_SCENARIO_ID, name: 'いまのプラン', parts: [], original: null, latest: null, revision: track }
+  const scenarios = current
+    ? data.scenarios.map((scenario) => (scenario.id === PLAN_SCENARIO_ID ? next : scenario))
+    : [...data.scenarios, next]
+  const percent = (draft.expectedReturnBps / 100).toFixed(1)
+  return succeed(
+    withHistory(
+      { ...data, scenarios },
+      `修正案を残しました。利回り 年${percent}%、生活費 ${draft.living.toLocaleString('ja-JP')}円、積立 ${draft.investment.toLocaleString('ja-JP')}円`,
+    ),
+  )
+}
+
 export function changeWidgetVisibility(data: AppData, id: WidgetId, visible: boolean): AppData {
   return { ...data, dashboard: setWidgetVisible(data.dashboard, id, visible) }
 }
 
 export function reorderWidget(data: AppData, id: WidgetId, direction: -1 | 1): AppData {
   return { ...data, dashboard: moveWidget(data.dashboard, id, direction) }
+}
+
+export function changeWidgetOptions(
+  data: AppData,
+  id: WidgetId,
+  patch: Partial<Pick<WidgetConfig, 'size' | 'view' | 'period' | 'scope'>>,
+): AppData {
+  return { ...data, dashboard: configureWidget(data.dashboard, id, patch) }
 }
 
 export function withTheme(data: AppData, theme: Theme): AppData {
@@ -311,5 +397,5 @@ export function loadEmpty(theme: Theme): AppData {
 }
 
 export function acceptImport(incoming: AppData): AppData {
-  return withHistory({ ...incoming, dashboard: normalizeDashboard(incoming.dashboard), scenarios: [] }, 'JSON を読み込みました')
+  return withHistory({ ...incoming, dashboard: normalizeDashboard(incoming.dashboard) }, 'JSON を読み込みました')
 }

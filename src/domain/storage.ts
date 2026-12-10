@@ -16,6 +16,8 @@ import type {
   ItemStatus,
   Liquidity,
   RecurringItem,
+  Scenario,
+  ScenarioTrack,
   Template,
   TemplateKind,
   Theme,
@@ -55,7 +57,7 @@ export function parseAppData(value: unknown): AppData | null {
     recurring,
     templates,
     dashboard: normalizeDashboard(value.dashboard),
-    scenarios: [],
+    scenarios: parseScenarios(value.scenarios),
     history: parseHistory(value.history),
   }
 }
@@ -127,6 +129,7 @@ function parseItems(value: unknown): CashflowItem[] | null {
       id: item.id,
       month: item.month,
       name: item.name,
+      group: typeof item.group === 'string' ? item.group : '',
       kind: item.kind as CashflowKind,
       amount: item.amount,
       status: item.status as ItemStatus,
@@ -147,6 +150,7 @@ function parseRecurring(value: unknown): RecurringItem[] | null {
     items.push({
       id: item.id,
       name: item.name,
+      group: typeof item.group === 'string' ? item.group : '',
       kind: item.kind as CashflowKind,
       amount: item.amount,
       active: item.active,
@@ -167,11 +171,55 @@ function parseTemplates(value: unknown): Template[] | null {
     for (const line of item.items) {
       if (!isRecord(line) || typeof line.id !== 'string' || typeof line.name !== 'string') return null
       if (!isMember(line.kind, CASHFLOW_KINDS) || !isYen(line.amount)) return null
-      lines.push({ id: line.id, name: line.name, kind: line.kind as CashflowKind, amount: line.amount })
+      lines.push({
+        id: line.id,
+        name: line.name,
+        group: typeof line.group === 'string' ? line.group : '',
+        kind: line.kind as CashflowKind,
+        amount: line.amount,
+      })
     }
     templates.push({ id: item.id, name: item.name, kind: item.kind as TemplateKind, items: lines })
   }
   return templates
+}
+
+function parseScenarios(value: unknown): Scenario[] {
+  if (!Array.isArray(value)) return []
+  const scenarios: Scenario[] = []
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') continue
+    if (!Array.isArray(item.parts) || item.parts.length > 0) continue
+    scenarios.push({
+      id: item.id,
+      name: item.name,
+      parts: [],
+      original: parseTrack(item.original),
+      latest: parseTrack(item.latest),
+      revision: parseTrack(item.revision),
+    })
+  }
+  return scenarios
+}
+
+function parseTrack(value: unknown): ScenarioTrack | null {
+  if (!isRecord(value) || typeof value.savedOn !== 'string' || !isIsoDate(value.savedOn)) return null
+  if (typeof value.reason !== 'string' || !isRecord(value.assumptions)) return null
+  const expectedReturnBps = value.assumptions.expectedReturnBps
+  const inflationBps = value.assumptions.inflationBps
+  if (!isBps(expectedReturnBps) || !isBps(inflationBps)) return null
+  if (!isYen(value.living) || !isYen(value.investment)) return null
+  return {
+    savedOn: value.savedOn,
+    reason: value.reason,
+    assumptions: { expectedReturnBps, inflationBps },
+    living: value.living,
+    investment: value.investment,
+  }
+}
+
+function isBps(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2000
 }
 
 function parseHistory(value: unknown): HistoryEvent[] {

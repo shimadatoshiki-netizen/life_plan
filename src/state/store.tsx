@@ -3,8 +3,12 @@ import {
   acceptImport,
   applyTemplate,
   bulkUpdate,
+  changeWidgetOptions,
   changeWidgetVisibility,
   confirmMonth,
+  copyKind,
+  duplicateAsset,
+  savePlanRevision,
   copyMonth,
   insertRecurring,
   loadEmpty,
@@ -25,7 +29,7 @@ import {
   type BulkRow,
 } from '../domain/actions.ts'
 import { deserialize, serialize, STORAGE_KEY } from '../domain/storage.ts'
-import type { AppData, Asset, CashflowItem, RecurringItem, Template, Theme, WidgetId } from '../domain/types.ts'
+import type { AppData, Asset, CashflowItem, CashflowKind, RecurringItem, Template, Theme, WidgetConfig, WidgetId } from '../domain/types.ts'
 
 interface StoreApi {
   booted: boolean
@@ -39,6 +43,9 @@ interface StoreApi {
   saveItem: (item: CashflowItem) => string | null
   removeItem: (id: string) => string | null
   copyMonth: (from: string, to: string) => string | null
+  copyKind: (from: string, to: string, kind: CashflowKind) => string | null
+  duplicateAsset: (id: string) => string | null
+  savePlanRevision: (draft: { living: number; investment: number; expectedReturnBps: number }) => string | null
   applyTemplate: (templateId: string, month: string) => string | null
   insertRecurring: (month: string) => { error: string | null; added: number }
   confirmMonth: (month: string) => string | null
@@ -50,6 +57,7 @@ interface StoreApi {
   removeRecurring: (id: string) => string | null
   setTheme: (theme: Theme) => void
   setWidgetVisible: (id: WidgetId, visible: boolean) => void
+  setWidgetOptions: (id: WidgetId, patch: Partial<Pick<WidgetConfig, 'size' | 'view' | 'period' | 'scope'>>) => void
   moveWidget: (id: WidgetId, direction: -1 | 1) => void
   loadSample: () => void
   loadEmpty: () => void
@@ -111,6 +119,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveItem: (item) => run((current) => saveItem(current, item)),
     removeItem: (id) => run((current) => removeItem(current, id)),
     copyMonth: (from, to) => run((current) => copyMonth(current, from, to)),
+    copyKind: (from, to, kind) => run((current) => copyKind(current, from, to, kind)),
+    duplicateAsset: (id) => run((current) => duplicateAsset(current, id)),
+    savePlanRevision: (draft) => run((current) => savePlanRevision(current, draft)),
     applyTemplate: (templateId, month) => run((current) => applyTemplate(current, templateId, month)),
     insertRecurring: (month) => {
       if (!dataRef.current) return { error: 'データがありません', added: 0 }
@@ -133,6 +144,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setWidgetVisible: (id, visible) => {
       if (!dataRef.current) return
       commit(changeWidgetVisibility(dataRef.current, id, visible))
+    },
+    setWidgetOptions: (id, patch) => {
+      if (!dataRef.current) return
+      commit(changeWidgetOptions(dataRef.current, id, patch))
     },
     moveWidget: (id, direction) => {
       if (!dataRef.current) return

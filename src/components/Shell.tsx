@@ -92,7 +92,7 @@ export function Shell() {
         {route === 'settings' ? <SettingsPage /> : null}
       </main>
       <footer className="mt-8 pb-6 text-xs muted">
-        Phase 1 のプロトタイプです。シナリオと分析・改善は未実装で、将来の金額は出していません。
+        シナリオは、いまの資産と通常月からの試算です。分析は記録との差を出し、点数は付けません。税金、年金、価格、為替は計算に入れていません。
       </footer>
     </div>
   )

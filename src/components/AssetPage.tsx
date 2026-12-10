@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { totals } from '../domain/aggregate.ts'
+import { applyAccount, applyCategory, assetFormProfile, institutionGroups, OTHER_INSTITUTION, savedInstitutions } from '../domain/assetForm.ts'
 import { createId } from '../domain/ids.ts'
-import { ACCOUNT_LABEL, ACCOUNT_SYSTEMS, ASSET_CATEGORIES, CATEGORY_LABEL, LIQUIDITIES, LIQUIDITY_LABEL } from '../domain/labels.ts'
+import { ACCOUNT_LABEL, ASSET_CATEGORIES, CATEGORY_LABEL, LIQUIDITIES, LIQUIDITY_LABEL } from '../domain/labels.ts'
 import { parseYen } from '../domain/money.ts'
 import { todayIso } from '../domain/months.ts'
 import type { AccountSystem, Asset, AssetCategory, Liquidity } from '../domain/types.ts'
 import { useStore } from '../state/store.tsx'
-import { Button, Card, Field, Money, Notice } from './ui.tsx'
+import { AllocationPie } from './Charts.tsx'
+import { AmountButton } from './YenPad.tsx'
+import { Button, Card, Field, Money, Notice, TextInput } from './ui.tsx'
 
 interface AssetForm {
   id: string
@@ -30,6 +33,14 @@ export function AssetPage() {
   const [form, setForm] = useState<AssetForm | null>(null)
   const [bulk, setBulk] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  useEffect(() => {
+    if (!form) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('.pad')) setForm(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [form])
   if (!data) return null
   const figure = totals(data.assets)
   const categorySum = figure.byCategory.reduce((sum, group) => sum + group.amount, 0)
@@ -59,7 +70,7 @@ export function AssetPage() {
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3 pb-20">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><p className="text-xs muted">総資産</p><p className="num text-xl font-semibold"><Money value={figure.assets} /></p></Card>
         <Card><p className="text-xs muted">負債</p><p className="num text-xl font-semibold"><Money value={figure.liabilities} /></p></Card>
@@ -76,10 +87,24 @@ export function AssetPage() {
       </Card>
       {notice ? <Notice>{notice}</Notice> : null}
       <div className="flex flex-wrap gap-2">
-        <Button tone="primary" onClick={openCreate}>資産を追加</Button>
         <Button onClick={() => { setForm(null); setBulk((value) => !value) }}>{bulk ? '一覧に戻る' : '評価額を一括更新'}</Button>
       </div>
-      {form ? <AssetEditor form={form} setForm={setForm} onClose={() => setForm(null)} onNotice={setNotice} /> : null}
+      {form ? (
+        <>
+          <button type="button" className="add-backdrop" aria-label="閉じる" onClick={() => setForm(null)} />
+          <section className="add-sheet card p-4" role="dialog" aria-label={form.mode === 'create' ? '資産の追加' : '資産の編集'}>
+            <AssetEditor form={form} setForm={setForm} onClose={() => setForm(null)} onNotice={setNotice} />
+          </section>
+        </>
+      ) : null}
+      <button
+        type="button"
+        className="add-fab"
+        aria-label={form ? '閉じる' : '資産を追加'}
+        onClick={() => (form ? setForm(null) : openCreate())}
+      >
+        {form ? '×' : '+'}
+      </button>
       {bulk ? <BulkEditor onNotice={setNotice} onClose={() => setBulk(false)} /> : null}
       <Card title="資産と負債">
         {ordered.length === 0 ? <p className="text-sm muted">まだ登録がありません。</p> : null}
@@ -97,6 +122,12 @@ export function AssetPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="num text-lg font-semibold"><Money value={asset.marketValue} /></p>
                 <Button onClick={() => { setBulk(false); setForm(toForm(asset)) }}>編集</Button>
+                <Button onClick={() => {
+                  setForm(null)
+                  setBulk(false)
+                  setPendingDelete(null)
+                  setNotice(store.duplicateAsset(asset.id) ?? `「${asset.name}」をコピーしました`)
+                }}>コピー</Button>
                 {pendingDelete === asset.id ? (
                   <>
                     <Button tone="primary" onClick={() => {
@@ -116,7 +147,10 @@ export function AssetPage() {
       </Card>
       <div className="grid gap-3 md:grid-cols-2">
         <Card title="種類別（負債を除く）">
-          <Breakdown rows={figure.byCategory.map((group) => ({ label: CATEGORY_LABEL[group.key], amount: group.amount }))} />
+          <AllocationPie
+            total={figure.assets}
+            rows={figure.byCategory.map((group) => ({ label: CATEGORY_LABEL[group.key], amount: group.amount }))}
+          />
         </Card>
         <Card title="口座制度別（負債を除く）">
           <Breakdown rows={figure.byAccount.map((group) => ({ label: ACCOUNT_LABEL[group.key], amount: group.amount }))} />
@@ -152,11 +186,18 @@ function AssetEditor({
   onNotice: (message: string) => void
 }) {
   const store = useStore()
+  const [otherInstitution, setOtherInstitution] = useState(false)
+  const profile = assetFormProfile(form.category)
+  const groups = profile.institution
+    ? institutionGroups(profile.institution, savedInstitutions(store.data?.assets ?? [], profile.institution))
+    : []
+  const institutionNames = groups.flatMap((group) => group.names)
+  const showOther = otherInstitution || (form.institution !== '' && form.institution !== '手元' && !institutionNames.includes(form.institution))
   const set = (patch: Partial<AssetForm>) => setForm({ ...form, ...patch })
   const save = () => {
-    const balance = parseYen(form.balance)
-    const acquisitionCost = parseYen(form.acquisitionCost)
-    const marketValue = parseYen(form.marketValue)
+    const balance = profile.amount === 'balance' ? parseYen(form.balance) : parseYen(form.marketValue)
+    const acquisitionCost = profile.amount === 'balance' ? balance : parseYen(form.acquisitionCost)
+    const marketValue = profile.amount === 'balance' ? balance : parseYen(form.marketValue)
     if (balance == null || acquisitionCost == null || marketValue == null) {
       onNotice('金額は0以上の整数にしてください')
       return
@@ -165,14 +206,14 @@ function AssetEditor({
       id: form.id,
       name: form.name,
       category: form.category,
-      accountSystem: form.accountSystem,
+      accountSystem: profile.accounts ? form.accountSystem : profile.accountDefault,
       scope: 'personal',
-      institution: form.institution,
+      institution: profile.institution ? form.institution : form.category === 'cash' ? '手元' : '',
       balance,
       acquisitionCost,
       marketValue,
-      liquidity: form.liquidity,
-      withdrawalNote: form.withdrawalNote,
+      liquidity: profile.liquidityFixed ?? form.liquidity,
+      withdrawalNote: profile.note ? form.withdrawalNote : '',
       updatedOn: form.updatedOn,
     }
     const error = store.saveAsset(asset, form.mode)
@@ -180,40 +221,94 @@ function AssetEditor({
     if (!error) onClose()
   }
   return (
-    <Card title={form.mode === 'create' ? '資産の追加' : '資産の編集'}>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field label="名前"><input className="field" value={form.name} onChange={(event) => set({ name: event.target.value })} /></Field>
-        <Field label="金融機関"><input className="field" value={form.institution} onChange={(event) => set({ institution: event.target.value })} /></Field>
+    <div>
+      <h2 className="mb-3 text-sm font-semibold">{form.mode === 'create' ? '資産の追加' : '資産の編集'}</h2>
+      <div className="grid gap-3">
         <Field label="種類">
-          <select className="select" value={form.category} onChange={(event) => set({ category: event.target.value as AssetCategory })}>
+          <select className="select" value={form.category} onChange={(event) => {
+            setOtherInstitution(false)
+            setForm(applyCategory(form, event.target.value as AssetCategory))
+          }}>
             {ASSET_CATEGORIES.map((category) => <option key={category} value={category}>{CATEGORY_LABEL[category]}</option>)}
           </select>
         </Field>
-        <Field label="口座制度">
-          <select className="select" value={form.accountSystem} onChange={(event) => set({ accountSystem: event.target.value as AccountSystem })}>
-            {ACCOUNT_SYSTEMS.map((account) => <option key={account} value={account}>{ACCOUNT_LABEL[account]}</option>)}
-          </select>
-        </Field>
-        <Field label="流動性">
-          <select className="select" value={form.liquidity} onChange={(event) => set({ liquidity: event.target.value as Liquidity })}>
-            {LIQUIDITIES.map((liquidity) => <option key={liquidity} value={liquidity}>{LIQUIDITY_LABEL[liquidity]}</option>)}
-          </select>
-        </Field>
+        <Field label="名前"><TextInput value={form.name} onChange={(name) => set({ name })} /></Field>
+        {profile.section ? (
+          <div className="grid gap-3 rounded-xl border border-[var(--line)] p-3">
+            <p className="text-sm font-medium">{profile.section}</p>
+            <Field label={profile.institutionLabel}>
+              <select
+                className="select"
+                value={showOther ? OTHER_INSTITUTION : form.institution}
+                onChange={(event) => {
+                  const value = event.target.value
+                  if (value === OTHER_INSTITUTION) {
+                    setOtherInstitution(true)
+                    if (institutionNames.includes(form.institution)) set({ institution: '' })
+                    return
+                  }
+                  setOtherInstitution(false)
+                  set({ institution: value })
+                }}
+              >
+                <option value="">選んでください</option>
+                {groups.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.names.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </optgroup>
+                ))}
+                <option value={OTHER_INSTITUTION}>その他（手入力）</option>
+              </select>
+            </Field>
+            {showOther ? (
+              <Field label="金融機関名">
+                <TextInput value={form.institution} onChange={(institution) => set({ institution })} />
+              </Field>
+            ) : null}
+            {profile.accounts ? (
+              <Field label="口座制度">
+                <select className="select" value={form.accountSystem} onChange={(event) => setForm(applyAccount(form, event.target.value as AccountSystem))}>
+                  {profile.accounts.map((account) => <option key={account} value={account}>{ACCOUNT_LABEL[account]}</option>)}
+                </select>
+              </Field>
+            ) : null}
+          </div>
+        ) : null}
+        {profile.liquidityFixed ? null : (
+          <Field label="流動性">
+            <select className="select" value={form.liquidity} onChange={(event) => set({ liquidity: event.target.value as Liquidity })}>
+              {LIQUIDITIES.map((liquidity) => <option key={liquidity} value={liquidity}>{LIQUIDITY_LABEL[liquidity]}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="更新日"><input className="field" type="date" value={form.updatedOn} onChange={(event) => set({ updatedOn: event.target.value })} /></Field>
-        <Field label={form.category === 'liability' ? '残高（借入残高）' : '残高'}>
-          <input className="field" inputMode="numeric" value={form.balance} onChange={(event) => set({ balance: event.target.value })} />
-        </Field>
-        <Field label="取得額"><input className="field" inputMode="numeric" value={form.acquisitionCost} onChange={(event) => set({ acquisitionCost: event.target.value })} /></Field>
-        <Field label="評価額"><input className="field" inputMode="numeric" value={form.marketValue} onChange={(event) => set({ marketValue: event.target.value })} /></Field>
-        <Field label="引き出し制限のメモ"><input className="field" value={form.withdrawalNote} onChange={(event) => set({ withdrawalNote: event.target.value })} /></Field>
+        {profile.amount === 'balance' ? (
+          <AmountButton label={form.category === 'liability' ? '残高（借入残高）' : '残高'} value={form.balance} onChange={(balance) => set({ balance })} />
+        ) : (
+          <>
+            <AmountButton label="取得額" value={form.acquisitionCost} onChange={(acquisitionCost) => set({ acquisitionCost })} />
+            <div>
+              <Button onClick={() => {
+                const amount = parseYen(form.acquisitionCost)
+                if (amount == null) {
+                  onNotice('取得額を入れてから評価額に写してください')
+                  return
+                }
+                set({ marketValue: String(amount) })
+              }}>取得額を評価額にする</Button>
+            </div>
+            <AmountButton label="評価額" value={form.marketValue} onChange={(marketValue) => set({ marketValue })} />
+          </>
+        )}
+        {profile.note ? <Field label="引き出し制限のメモ"><TextInput value={form.withdrawalNote} onChange={(withdrawalNote) => set({ withdrawalNote })} /></Field> : null}
       </div>
       {form.category === 'liability' ? <p className="mt-3 text-sm muted">負債は正の数で記録し、純資産では差し引きます。</p> : null}
-      <p className="mt-3 text-sm muted">個人と世帯の切替は Phase 3 です。いまは個人として保存します。</p>
+      <p className="mt-3 text-sm muted">保存は個人です。世帯としての記録はまだありません。</p>
       <div className="mt-3 flex gap-2">
         <Button tone="primary" onClick={save}>保存</Button>
         <Button onClick={onClose}>閉じる</Button>
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -265,14 +360,10 @@ function BulkEditor({ onNotice, onClose }: { onNotice: (message: string) => void
       </Field>
       <ul className="mt-3 grid gap-3">
         {data.assets.map((asset) => (
-          <li key={asset.id} className="grid gap-2 md:grid-cols-[1fr_10rem_10rem] md:items-end">
-            <p className="text-sm">{asset.name}</p>
-            <Field label="評価額">
-              <input className="field" inputMode="numeric" value={rows[asset.id]?.marketValue ?? ''} onChange={(event) => setRows({ ...rows, [asset.id]: { marketValue: event.target.value, balance: rows[asset.id]?.balance ?? '' } })} />
-            </Field>
-            <Field label="残高">
-              <input className="field" inputMode="numeric" value={rows[asset.id]?.balance ?? ''} onChange={(event) => setRows({ ...rows, [asset.id]: { marketValue: rows[asset.id]?.marketValue ?? '', balance: event.target.value } })} />
-            </Field>
+          <li key={asset.id} className="grid gap-2 border-b border-[var(--line)] pb-3">
+            <p className="font-medium">{asset.name}</p>
+            <AmountButton label="評価額" value={rows[asset.id]?.marketValue ?? ''} onChange={(marketValue) => setRows({ ...rows, [asset.id]: { marketValue, balance: rows[asset.id]?.balance ?? '' } })} />
+            <AmountButton label="残高" value={rows[asset.id]?.balance ?? ''} onChange={(balance) => setRows({ ...rows, [asset.id]: { marketValue: rows[asset.id]?.marketValue ?? '', balance } })} />
           </li>
         ))}
       </ul>

@@ -47,6 +47,14 @@ export function normalizeDashboard(input: unknown): WidgetConfig[] {
   return [...byId.values()].sort((a, b) => a.order - b.order).map((widget, order) => ({ ...widget, order }))
 }
 
+export function configureWidget(
+  widgets: WidgetConfig[],
+  id: WidgetId,
+  patch: Partial<Pick<WidgetConfig, 'size' | 'view' | 'period' | 'scope'>>,
+): WidgetConfig[] {
+  return widgets.map((widget) => (widget.id === id ? { ...widget, ...patch } : widget))
+}
+
 export function moveWidget(widgets: WidgetConfig[], id: WidgetId, direction: -1 | 1): WidgetConfig[] {
   const sorted = [...widgets].sort((a, b) => a.order - b.order)
   const index = sorted.findIndex((widget) => widget.id === id)

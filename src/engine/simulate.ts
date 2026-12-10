@@ -1,11 +1,14 @@
-import type { Asset, CashflowItem, ScenarioPart } from '../domain/types.ts'
+import type { Asset } from '../domain/types.ts'
+import { isMonth } from '../domain/months.ts'
+import { isHorizon, isReturnBps, openingBalances, project, validPlanAmounts, type PlanPoint } from './plan.ts'
 
-/** 計算仕様は docs/SPEC.md の第5節。Phase 1 では実行しない。 */
+/** 計算仕様は docs/SPEC.md の第5節。インフレ・税制・年金は掛けない。 */
 export interface SimulationInput {
   asOfMonth: string
   assets: Asset[]
-  items: CashflowItem[]
-  parts: ScenarioPart[]
+  income: number
+  living: number
+  investment: number
   assumptions: {
     expectedReturnBps: number
     inflationBps: number
@@ -14,23 +17,45 @@ export interface SimulationInput {
 }
 
 export interface SimulationResult {
-  implemented: false
+  implemented: boolean
   reason: string
   omissions: readonly string[]
+  points: PlanPoint[]
+  shortfallMonths: number
 }
 
 export const SIMULATION_OMISSIONS = [
   '日本の所得税、住民税、金融所得課税、NISA と iDeCo の税制の詳細',
   '公的年金、退職金課税',
-  '物価変動の品目別の反映',
+  '物価変動の品目別の反映。インフレ率は計算に入れていない',
   '社会保険料の段階的な変化',
   '金融機関の実際の価格と為替',
+  '住宅などその他資産の値上がり',
+  'ローン返済による負債の減少',
 ] as const
 
-export function simulate(_input: SimulationInput): SimulationResult {
+export function simulate(input: SimulationInput): SimulationResult {
+  const empty = { points: [], shortfallMonths: 0, omissions: SIMULATION_OMISSIONS }
+  if (!isMonth(input.asOfMonth) || !isHorizon(input.horizonYears)) {
+    return { implemented: false, reason: '期間が正しくありません', ...empty }
+  }
+  if (!validPlanAmounts(input.income, input.living, input.investment) || !isReturnBps(input.assumptions.expectedReturnBps)) {
+    return { implemented: false, reason: '金額か利回りが正しくありません', ...empty }
+  }
+  const projected = project({
+    asOfMonth: input.asOfMonth,
+    opening: openingBalances(input.assets),
+    income: input.income,
+    living: input.living,
+    investment: input.investment,
+    expectedReturnBps: input.assumptions.expectedReturnBps,
+    horizonYears: input.horizonYears,
+  })
   return {
-    implemented: false,
-    reason: 'シミュレーションは Phase 2 で実装します。この関数は将来の金額を計算しません。',
+    implemented: true,
+    reason: '',
     omissions: SIMULATION_OMISSIONS,
+    points: projected.points,
+    shortfallMonths: projected.shortfallMonths,
   }
 }

@@ -19,11 +19,12 @@ export function assetsToCsv(assets: Asset[]): string {
 }
 
 export function cashflowToCsv(items: CashflowItem[]): string {
-  const header = ['月', '名前', '区分', '金額', '状態', '出所']
+  const header = ['月', '費目', '名前', '区分', '金額', '状態', '出所']
   const rows = [...items]
     .sort((a, b) => a.month.localeCompare(b.month) || a.name.localeCompare(b.name, 'ja'))
     .map((item) => [
       item.month,
+      item.group,
       item.name,
       KIND_LABEL[item.kind],
       item.amount,

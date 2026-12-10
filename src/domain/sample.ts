@@ -97,11 +97,15 @@ const holdings: Holding[] = [
   },
 ]
 
-function flow(month: string, suffix: string, name: string, kind: CashflowKind, amount: number): CashflowItem {
+type FlowLine = [string, string, CashflowKind, number, string?]
+
+function flow(month: string, line: FlowLine): CashflowItem {
+  const [suffix, name, kind, amount, group = ''] = line
   return {
     id: `cf-${month}-${suffix}`,
     month,
     name,
+    group,
     kind,
     amount,
     status: 'confirmed',
@@ -110,10 +114,15 @@ function flow(month: string, suffix: string, name: string, kind: CashflowKind, a
   }
 }
 
-const normalLines: [string, string, CashflowKind, number][] = [
+const phoneLines: FlowLine[] = [
+  ['mobile', 'スマホ', 'fixed', 5_000, '通信費'],
+  ['net', '自宅のネット', 'fixed', 3_000, '通信費'],
+]
+
+const normalLines: FlowLine[] = [
   ['salary', '給与手取り', 'income', 320_000],
   ['rent', '住居費', 'fixed', 90_000],
-  ['phone', '通信費', 'fixed', 8_000],
+  ...phoneLines,
   ['insurance', '保険料', 'fixed', 12_000],
   ['food', '食費', 'variable', 55_000],
   ['goods', '日用品', 'variable', 25_000],
@@ -121,8 +130,8 @@ const normalLines: [string, string, CashflowKind, number][] = [
   ['ideco', 'iDeCo', 'investment', 20_000],
 ]
 
-function monthItems(month: string, lines: [string, string, CashflowKind, number][]): CashflowItem[] {
-  return lines.map(([suffix, name, kind, amount]) => flow(month, suffix, name, kind, amount))
+function monthItems(month: string, lines: FlowLine[]): CashflowItem[] {
+  return lines.map((line) => flow(month, line))
 }
 
 function assetsFrom(holdingsIn: Holding[]): Asset[] {
@@ -161,9 +170,10 @@ function snapshotsFrom(holdingsIn: Holding[]): AssetSnapshot[] {
 }
 
 function recurringFrom(): RecurringItem[] {
-  return normalLines.map(([suffix, name, kind, amount]) => ({
+  return normalLines.map(([suffix, name, kind, amount, group = '']) => ({
     id: `rec-${suffix}`,
     name,
+    group,
     kind,
     amount,
     active: true,
@@ -171,8 +181,8 @@ function recurringFrom(): RecurringItem[] {
   }))
 }
 
-function templateItems(prefix: string, lines: [string, string, CashflowKind, number][]) {
-  return lines.map(([suffix, name, kind, amount]) => ({ id: `ti-${prefix}-${suffix}`, name, kind, amount }))
+function templateItems(prefix: string, lines: FlowLine[]) {
+  return lines.map(([suffix, name, kind, amount, group = '']) => ({ id: `ti-${prefix}-${suffix}`, name, group, kind, amount }))
 }
 
 const templates: Template[] = [
@@ -186,20 +196,20 @@ const templates: Template[] = [
 ]
 
 export function createSampleData(): AppData {
-  const september: [string, string, CashflowKind, number][] = [
+  const september: FlowLine[] = [
     ['salary', '給与手取り', 'income', 310_000],
     ['rent', '住居費', 'fixed', 90_000],
-    ['phone', '通信費', 'fixed', 8_000],
+    ...phoneLines,
     ['insurance', '保険料', 'fixed', 12_000],
     ['food', '食費', 'variable', 45_000],
     ['goods', '日用品', 'variable', 25_000],
     ['nisa', 'つみたてNISA', 'investment', 70_000],
     ['ideco', 'iDeCo', 'investment', 20_000],
   ]
-  const november: [string, string, CashflowKind, number][] = [
+  const november: FlowLine[] = [
     ['salary', '給与手取り', 'income', 320_000],
     ['rent', '住居費', 'fixed', 90_000],
-    ['phone', '通信費', 'fixed', 8_000],
+    ...phoneLines,
     ['insurance', '保険料', 'fixed', 12_000],
     ['food', '食費', 'variable', 50_000],
     ['goods', '日用品', 'variable', 25_000],

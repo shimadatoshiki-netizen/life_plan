@@ -1,4 +1,5 @@
 import type { TrendPoint } from '../domain/aggregate.ts'
+import type { PlanPoint } from '../engine/plan.ts'
 import type { CashflowSummary } from '../domain/cashflow.ts'
 import { formatMan, formatSignedYen, formatYen } from '../domain/money.ts'
 import { shortMonth } from '../domain/months.ts'
@@ -49,28 +50,59 @@ export function TrendChart({
   )
 }
 
-export function AllocationBars({ rows, total }: { rows: { label: string; amount: number }[]; total: number }) {
-  if (total <= 0) return <p className="text-sm muted">資産がありません。</p>
+const SLICE_COLORS = ['#1e6b45', '#2c6fbe', '#c4a15a', '#8a5a44', '#6f6a63', '#2f8f5b', '#7a4e8a', '#d6453d']
+
+export function AllocationPie({ rows, total }: { rows: { label: string; amount: number }[]; total: number }) {
+  const slices = rows.filter((row) => row.amount > 0)
+  if (total <= 0 || slices.length === 0) return <p className="text-sm muted">資産がありません。</p>
+  const label = slices.map((row) => `${row.label} ${((row.amount / total) * 100).toFixed(1)}%`).join('、')
   return (
-    <div className="grid gap-2">
-      {rows.map((row) => {
-        const ratio = (row.amount / total) * 100
-        return (
-          <div key={row.label}>
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span>{row.label}</span>
+    <div className="grid items-center gap-4 sm:grid-cols-[11rem_1fr]">
+      <svg viewBox="0 0 160 160" className="mx-auto h-44 w-44" role="img" aria-label={`資産配分。${label}`}>
+        {slices.length === 1 ? (
+          <circle cx="80" cy="80" r="70" fill={SLICE_COLORS[0]} />
+        ) : (
+          piePaths(slices, total).map((slice) => <path key={slice.label} d={slice.d} fill={slice.color} />)
+        )}
+      </svg>
+      <ul className="grid gap-2">
+        {slices.map((row, index) => {
+          const ratio = (row.amount / total) * 100
+          return (
+            <li key={row.label} className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">
+                <span className="inline-block h-3 w-3 rounded-sm" style={{ background: SLICE_COLORS[index % SLICE_COLORS.length] }} />
+                {row.label}
+              </span>
               <span className="num">
                 {formatYen(row.amount)}（{ratio.toFixed(1)}%）
               </span>
-            </div>
-            <div className="mt-1 h-2 rounded bg-[var(--track)]">
-              <div className="h-2 rounded bg-[var(--accent)]" style={{ width: `${ratio}%` }} />
-            </div>
-          </div>
-        )
-      })}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
+}
+
+function piePaths(rows: { label: string; amount: number }[], total: number): { label: string; d: string; color: string }[] {
+  let angle = -Math.PI / 2
+  return rows.map((row, index) => {
+    const sweep = (row.amount / total) * Math.PI * 2
+    const start = angle
+    const end = angle + sweep
+    angle = end
+    const large = sweep > Math.PI ? 1 : 0
+    const x1 = 80 + 70 * Math.cos(start)
+    const y1 = 80 + 70 * Math.sin(start)
+    const x2 = 80 + 70 * Math.cos(end)
+    const y2 = 80 + 70 * Math.sin(end)
+    return {
+      label: row.label,
+      color: SLICE_COLORS[index % SLICE_COLORS.length],
+      d: `M 80 80 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 70 70 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`,
+    }
+  })
 }
 
 export function YearTable({
@@ -122,6 +154,48 @@ export function YearTable({
         </tbody>
       </table>
       <p className="mt-2 text-xs muted">年間の現金収支は各月の通算です。不足の月は行に残しています。</p>
+    </div>
+  )
+}
+
+export function PlanChart({ original, adjusted }: { original: PlanPoint[]; adjusted: PlanPoint[] }) {
+  if (original.length < 2 || adjusted.length !== original.length) return <p className="text-sm muted">推移を描く期間が足りません。</p>
+  const values = [...original.map((point) => point.net), ...adjusted.map((point) => point.net)]
+  const max = Math.max(...values, 0)
+  const min = Math.min(...values, 0)
+  const width = 640
+  const height = 220
+  const padL = 12
+  const padR = 12
+  const padT = 16
+  const padB = 28
+  const span = max - min || 1
+  const x = (index: number) => padL + (index * (width - padL - padR)) / Math.max(original.length - 1, 1)
+  const y = (value: number) => padT + ((max - value) * (height - padT - padB)) / span
+  const line = (points: PlanPoint[]) => points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(1)} ${y(point.net).toFixed(1)}`).join(' ')
+  const start = original[0]
+  const endOriginal = original.at(-1)
+  const endAdjusted = adjusted.at(-1)
+  return (
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label={`当初計画と調整後の純資産。開始 ${formatYen(start.net)}。当初計画の終点 ${formatYen(endOriginal?.net ?? 0)}。調整後の終点 ${formatYen(endAdjusted?.net ?? 0)}。`}>
+        <line x1={padL} x2={width - padR} y1={y(0)} y2={y(0)} stroke="var(--line)" />
+        <path d={line(original)} fill="none" stroke="var(--fixed)" strokeWidth="2.5" />
+        <path d={line(adjusted)} fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+        {original.map((point, index) => {
+          const step = original.length > 12 ? 5 : 1
+          if (index % step !== 0 && index !== original.length - 1) return null
+          return (
+            <text key={point.month} x={x(index)} y={height - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">
+              {point.month.slice(0, 4)}
+            </text>
+          )
+        })}
+      </svg>
+      <div className="mt-2 flex flex-wrap gap-4 text-sm">
+        <span className="flex items-center gap-2"><span className="inline-block h-1 w-6" style={{ background: 'var(--fixed)' }} />当初計画</span>
+        <span className="flex items-center gap-2"><span className="inline-block h-1 w-6" style={{ background: 'var(--accent)' }} />調整後</span>
+      </div>
     </div>
   )
 }

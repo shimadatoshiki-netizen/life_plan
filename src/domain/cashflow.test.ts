@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBar, summarizeMonth } from './cashflow.ts'
+import { bucketItems, buildBar, summarizeMonth } from './cashflow.ts'
 import { createSampleData } from './sample.ts'
 
 describe('収支', () => {
@@ -26,6 +26,15 @@ describe('収支', () => {
     expect(bar.incomeRatio).toBeCloseTo(320_000 / 370_000)
     expect(bar.shortfallRatio).toBeCloseTo(50_000 / 370_000)
     expect(bar.segments.some((segment) => segment.key === 'remainder')).toBe(false)
+  })
+
+  it('通信費は中の明細をまとめ、合計は内訳の1回分だけ', () => {
+    const buckets = bucketItems(items.filter((item) => item.month === '2026-12' && item.kind === 'fixed'))
+    const phone = buckets.find((bucket) => bucket.group === '通信費')
+    expect(phone?.items.map((item) => item.name)).toEqual(['スマホ', '自宅のネット'])
+    expect(phone?.amount).toBe(8_000)
+    expect(buckets.filter((bucket) => bucket.group === '')).toHaveLength(2)
+    expect(summarizeMonth(items, '2026-12').fixed).toBe(110_000)
   })
 
   it('黒字の月は基準線が手取りの端にあり、余りを緑の区分にする', () => {

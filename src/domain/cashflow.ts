@@ -94,3 +94,29 @@ export function sumRemainders(months: MonthSummary[]): number {
 export function sumField(months: MonthSummary[], field: CashflowKind | 'living'): number {
   return months.reduce((total, month) => total + month.summary[field], 0)
 }
+
+export interface CashflowBucket {
+  id: string
+  group: string
+  items: CashflowItem[]
+  amount: number
+}
+
+export function bucketItems(items: CashflowItem[]): CashflowBucket[] {
+  const buckets: CashflowBucket[] = []
+  for (const item of items) {
+    const group = item.group.trim()
+    if (group === '') {
+      buckets.push({ id: item.id, group: '', items: [item], amount: item.amount })
+      continue
+    }
+    const existing = buckets.find((bucket) => bucket.group === group)
+    if (existing) {
+      existing.items.push(item)
+      existing.amount += item.amount
+      continue
+    }
+    buckets.push({ id: `group:${group}`, group, items: [item], amount: item.amount })
+  }
+  return buckets
+}

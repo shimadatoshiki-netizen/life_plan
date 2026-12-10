@@ -13,12 +13,16 @@ export function CashflowBar({ summary }: { summary: CashflowSummary }) {
     `現金収支 ${formatSignedYen(summary.cashRemainder)}`,
     summary.shortfall > 0 ? `不足 ${formatYen(summary.shortfall)}` : '不足 0円',
   ].join('、')
-  const markAlign = bar.incomeRatio > 0.82 ? 'translateX(-100%)' : 'translateX(-50%)'
+  const ratio = Math.min(Math.max(bar.incomeRatio, 0), 1)
+  const markAlign = ratio > 0.66 ? 'translateX(-100%)' : ratio < 0.34 ? 'translateX(0)' : 'translateX(-50%)'
   return (
     <div>
-      <div className="relative mt-6">
-        <span className="absolute -top-5 text-xs" style={{ left: `${bar.incomeRatio * 100}%`, transform: markAlign }}>
-          手取り
+      <div className="relative mt-7">
+        <span
+          className="absolute bottom-full mb-1 whitespace-nowrap text-xs leading-none"
+          style={{ left: `${ratio * 100}%`, transform: markAlign }}
+        >
+          手取り <span className="num">{formatYen(summary.income)}</span>
         </span>
         <div className="relative h-11 overflow-hidden rounded-lg bg-[var(--track)]" role="img" aria-label={label}>
           <div className="flex h-full">

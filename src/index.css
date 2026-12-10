@@ -100,6 +100,13 @@ a {
   color: var(--accent-ink);
 }
 
+.range {
+  width: 100%;
+  min-height: 2.75rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .field,
 .select {
   width: 100%;
@@ -107,6 +114,7 @@ a {
   background: transparent;
   border-radius: 0.7rem;
   padding: 0.45rem 0.65rem;
+  font-size: 1rem;
 }
 
 .nav {
@@ -156,3 +164,116 @@ a {
 .good { color: var(--good); }
 .bad { color: var(--bad); }
 .muted { color: var(--muted); }
+
+.add-fab {
+  position: fixed;
+  z-index: 32;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 2rem;
+  line-height: 1;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.add-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: color-mix(in srgb, #1c1915 46%, transparent);
+  cursor: pointer;
+}
+
+.add-sheet {
+  position: fixed;
+  z-index: 31;
+  left: max(1rem, env(safe-area-inset-left));
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: 24rem;
+  margin-left: auto;
+  max-height: calc(100dvh - 7rem - env(safe-area-inset-bottom));
+  overflow: auto;
+}
+
+.amount-hit {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.35rem;
+  cursor: pointer;
+}
+
+.amount-hit:hover,
+.amount-hit:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+
+.pad-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, #1c1915 46%, transparent);
+}
+
+.pad {
+  width: min(100%, 22rem);
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: var(--panel);
+  padding: 1rem;
+  box-shadow: var(--shadow);
+}
+
+.pad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.pad-key {
+  min-height: 3.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--bg);
+  color: inherit;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pad-key:active {
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg));
+}
+
+.pad-ok {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .pad-backdrop {
+    align-items: center;
+  }
+}
