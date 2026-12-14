@@ -1,25 +1,27 @@
 import { useState } from 'react'
 import { assetsToCsv, cashflowToCsv } from '../domain/csv.ts'
+import { isAge, type Interest } from '../domain/onboarding.ts'
 import { useStore } from '../state/store.tsx'
 import { BackupControls } from './BackupControls.tsx'
-import { Button, Card, Notice, downloadText } from './ui.tsx'
+import { InterestPicker } from './Onboarding.tsx'
+import { Button, Card, Field, Notice, downloadText } from './ui.tsx'
 
 export function SettingsPage() {
   const store = useStore()
   const data = store.data
   const [notice, setNotice] = useState('')
-  const [pending, setPending] = useState<'sample' | 'empty' | null>(null)
+  const [pending, setPending] = useState(false)
   if (!data) return null
 
   const replace = () => {
     if (!pending) return
-    const error = pending === 'sample' ? store.loadSample() : store.loadEmpty()
+    const error = store.loadEmpty()
     if (error) {
       setNotice(error)
       return
     }
-    setPending(null)
-    setNotice(pending === 'sample' ? 'サンプルデータに置き換えました' : '空の実データにしました')
+    window.location.replace('#/home')
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -33,23 +35,7 @@ export function SettingsPage() {
           </Button>
         </div>
       </Card>
-      <Card title="サンプルと実データ">
-        <p className="text-sm">いまは{data.dataset === 'sample' ? 'サンプルデータ' : '実データ'}です。入れ替えると、いまの資産・収支・判断・イベント・シナリオ・採用計画・実行の記録が置き換わります。テーマは残します。</p>
-        {pending ? (
-          <div className="mt-3 grid gap-2">
-            <p className="text-sm">先に JSON を書き出してから置き換えてください。</p>
-            <div className="flex gap-2">
-              <Button tone="primary" onClick={replace}>{pending === 'sample' ? 'サンプルで置き換える' : '空にする'}</Button>
-              <Button onClick={() => setPending(null)}>やめる</Button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={() => setPending('sample')}>サンプルを読み込む</Button>
-            <Button onClick={() => setPending('empty')}>空の実データにする</Button>
-          </div>
-        )}
-      </Card>
+      <ProfileSettings />
       <Card title="バックアップ">
         <p className="text-sm">データはこのブラウザだけにあります。外部には送信しません。</p>
         <BackupControls />
@@ -58,11 +44,45 @@ export function SettingsPage() {
           <Button onClick={() => downloadText(`cashflow-${stamp()}.csv`, cashflowToCsv(data.items), 'text/csv')}>収支を CSV で書き出す</Button>
         </div>
       </Card>
+      <details className="card p-4">
+        <summary className="cursor-pointer text-sm font-semibold">記録を初期化する</summary>
+        <p className="mt-3 text-sm">このブラウザの資産・収支・判断・シナリオなどの記録を空にして、最初の開始画面に戻ります。残したい記録は先に上の「バックアップ」から書き出してください。</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {pending ? <>
+            <Button tone="primary" onClick={replace}>確認して初期化する</Button>
+            <Button onClick={() => setPending(false)}>やめる</Button>
+          </> : <Button onClick={() => setPending(true)}>初期化を確認</Button>}
+        </div>
+      </details>
       <Card title="世帯の記録">
         <p className="text-sm">ホームの表示範囲で世帯を選ぶと、その枠は空になります。資産と収支の保存は個人のままです。サイズ、期間、グラフと表の切替はホームの表示で保存します。</p>
       </Card>
     </div>
   )
+}
+
+function ProfileSettings() {
+  const store = useStore()
+  const saved = store.data?.onboarding
+  const [age, setAge] = useState(() => saved?.status === 'completed' ? String(saved.age ?? '') : '')
+  const [interests, setInterests] = useState<Interest[]>(() => saved?.status === 'completed' ? saved.interests : [])
+  const [notice, setNotice] = useState('')
+  return <details className="card p-4">
+    <summary className="cursor-pointer text-sm font-semibold">プロフィール・関心テーマ</summary>
+    <form className="mt-3 grid gap-3" onSubmit={(event) => {
+      event.preventDefault()
+      const input = age.trim().normalize('NFKC')
+      const value = !input ? null : /^\d+$/.test(input) ? Number(input) : undefined
+      if (!isAge(value)) { setNotice('年齢は0〜130の整数で入力してください。'); return }
+      setNotice(store.saveProfile(value, interests) ?? '更新しました。')
+    }}>
+      <div className="max-w-[14rem]"><Field label="年齢（任意）"><input className="field" inputMode="numeric" maxLength={3} value={age}
+        onChange={(event) => setAge(event.currentTarget.value)} /></Field></div>
+      <InterestPicker value={interests} onChange={setInterests} />
+      {notice ? <Notice>{notice}</Notice> : null}
+      <div><Button tone="primary" type="submit">プロフィールを保存</Button></div>
+    </form>
+  </details>
 }
 
 function stamp(): string {

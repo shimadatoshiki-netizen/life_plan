@@ -4,7 +4,7 @@ import { CASHFLOW_KINDS, KIND_LABEL } from './labels.ts'
 import { isReturnBps, PLAN_SCENARIO_ID } from '../engine/plan.ts'
 import { isIsoDate, isMonth, monthOf, todayIso } from './months.ts'
 import { isYen } from './money.ts'
-import { createEmptyData, createSampleData } from './sample.ts'
+import { createEmptyData } from './emptyData.ts'
 import type {
   AppData,
   Asset,
@@ -396,13 +396,8 @@ export function withTheme(data: AppData, theme: Theme): AppData {
   return { ...data, theme }
 }
 
-export function loadSample(theme: Theme): AppData {
-  const sample = createSampleData()
-  return withHistory({ ...sample, theme }, 'サンプルデータに置き換えました')
-}
-
 export function loadEmpty(theme: Theme): AppData {
-  return withHistory(createEmptyData(theme), '空の実データに置き換えました')
+  return withHistory(createEmptyData(theme), '記録を初期化しました')
 }
 
 export function acceptImport(incoming: AppData): AppData {

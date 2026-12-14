@@ -217,7 +217,7 @@ export function createSampleData(): AppData {
     ['ideco', 'iDeCo', 'investment', 20_000],
   ]
   return {
-    version: 7,
+    version: 8,
     decisions: [],
     appliedParts: [],
     lifeEvents: [],
@@ -244,26 +244,5 @@ export function createSampleData(): AppData {
         summary: 'サンプルの資産と収支を用意しました',
       },
     ],
-  }
-}
-
-export function createEmptyData(theme: AppData['theme'] = 'light'): AppData {
-  return {
-    version: 7,
-    decisions: [],
-    appliedParts: [],
-    lifeEvents: [],
-    planSnapshots: [],
-    eventExecutions: [],
-    dataset: 'real',
-    theme,
-    assets: [],
-    snapshots: [],
-    items: [],
-    recurring: [],
-    templates: [],
-    dashboard: defaultDashboard(),
-    scenarios: [],
-    history: [],
   }
 }

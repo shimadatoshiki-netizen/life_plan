@@ -11,10 +11,9 @@ export function StartingPoint() {
   const cashUnset = !store.data.assets.length && !store.data.snapshots.length
   const templateUnset = !normalTemplate(store.data.templates)
   if (!cashUnset && !templateUnset) return null
-  return <Card title="分かる範囲で現在地を入れる">
-    <details className="text-sm">
-      <summary className="cursor-pointer">少ない項目から始める</summary>
-      <p className="my-2 muted">未確認の金額は空欄、確認できている0円は0と入力します。収支は通常月の前提として保存します。</p>
+  return <Card title="現在地を入力する">
+    <div className="grid gap-3 text-sm">
+      <p className="muted">未確認の金額は空欄、確認できている0円は0と入力します。収支は通常月の前提として保存します。</p>
       {notice ? <Notice>{notice}</Notice> : null}
       <form className="grid gap-2 sm:grid-cols-2" onSubmit={(event) => {
         event.preventDefault()
@@ -32,6 +31,10 @@ export function StartingPoint() {
         <Field label="入力した金額の確かさ"><select className="select" name="precision"><option value="estimate">概算</option><option value="confirmed">確定</option></select></Field>
         <div className="self-end"><Button type="submit" tone="primary">現在地を登録</Button></div>
       </form>
-    </details>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        <a className="underline" href="#/assets">資産の内訳を入力</a>
+        <a className="underline" href="#/cashflow">収入・支出の明細を入力</a>
+      </div>
+    </div>
   </Card>
 }

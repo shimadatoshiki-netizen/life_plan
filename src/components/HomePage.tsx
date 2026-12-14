@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { emergencyMonths, monthSeries, totals, type TrendPoint } from '../domain/aggregate.ts'
 import { itemsInMonth, summarize, summarizeMonth, summarizeYear, sumField, sumRemainders } from '../domain/cashflow.ts'
-import { WIDGET_LABEL, UNIMPLEMENTED_WIDGETS, CATEGORY_LABEL, ACCOUNT_LABEL, KIND_LABEL, CASHFLOW_KINDS } from '../domain/labels.ts'
-import { formatMan, formatMonths, formatPercentChange, formatYen } from '../domain/money.ts'
+import { WIDGET_LABEL, CATEGORY_LABEL, ACCOUNT_LABEL, KIND_LABEL, CASHFLOW_KINDS } from '../domain/labels.ts'
+import { formatMan, formatMonths, formatPercentChange, formatSignedYen, formatYen } from '../domain/money.ts'
 import { currentMonth, latestMonth, shiftMonth, todayIso, yearOf } from '../domain/months.ts'
 import { monthsInPeriod } from '../domain/review.ts'
 import type { Asset, CashflowItem, WidgetConfig, WidgetId, WidgetPeriod } from '../domain/types.ts'
 import { useStore } from '../state/store.tsx'
+import { normalTemplate } from '../domain/cashflowTargets.ts'
+import { INTERESTS } from '../domain/onboarding.ts'
+import { BASE_SCENARIO } from '../domain/scenarios.ts'
+import { forecastScenario } from '../engine/scenarioComparison.ts'
 import { DECISION_THEMES } from '../domain/decisionThemes.ts'
 import { AllocationPie, TrendChart, YearTable } from './Charts.tsx'
 import { CashflowBar } from './CashflowBar.tsx'
@@ -57,6 +61,11 @@ function HomeBody({
   const [pad, setPad] = useState<null | { title: string; initial: string; commit: (value: number) => void }>(null)
   if (!data) return null
   const widgets = [...data.dashboard].sort((a, b) => a.order - b.order)
+  const hasAssets = data.assets.length > 0
+  const hasCashflow = data.items.length > 0
+  const availableWidgets = widgets.filter(({ id, visible }) => visible && (
+    id === 'monthlyCashflow' || id === 'yearlyCashflow' || id === 'investmentStatus' ? hasCashflow
+      : id === 'emergencyFund' ? hasAssets && hasCashflow : hasAssets))
   const summary = summarizeMonth(data.items, month)
   const yearRows = summarizeYear(data.items, yearOf(month))
   const points = monthSeries(data.snapshots)
@@ -90,6 +99,7 @@ function HomeBody({
     <div className="grid gap-3">
       {notice ? <Notice>{notice}</Notice> : null}
       <StartingPoint />
+      <HomePriorities />
       <Card title="人生から考える">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm muted">今考えたいテーマを選び、お金・時間・価値観・経験から比べます。</p>
@@ -107,8 +117,8 @@ function HomeBody({
           {data.planSnapshots[0] ? <a className="btn" href={`#/scenario?plan=${encodeURIComponent(data.planSnapshots[0].scenarioId)}`}>メインプランを見直す</a> : null}
         </div>
       </Card>
-      <Card>
-        <p className="text-sm muted">総資産</p>
+      {hasAssets ? <Card>
+        <p className="text-sm muted">総資産（記録した範囲）</p>
         <p className="num text-4xl font-semibold tracking-tight md:text-5xl">{formatMan(figureAssets)}</p>
         <p className="num text-sm muted">{formatYen(figureAssets)}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -125,9 +135,9 @@ function HomeBody({
             detail={yearAgo ? formatPercentChange(yearAgo.delta, yearAgo.previous) ?? '比較できません' : '前年の同じ月の記録がありません'}
           />
         </div>
-      </Card>
+      </Card> : null}
 
-      <Card>
+      {hasCashflow ? <Card>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <label className="grid gap-1 text-sm">
             <span className="muted">表示する月</span>
@@ -138,20 +148,21 @@ function HomeBody({
             <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, 1))}>次の月</button>
           </div>
         </div>
-      </Card>
+      </Card> : null}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        {widgets.filter((widget) => widget.visible).map((widget) => (
+      {availableWidgets.length ? <div className="grid gap-3 md:grid-cols-2">
+        {availableWidgets.map((widget) => (
           <div key={widget.id} className={spanClass(widget)}>
             <Card title={WIDGET_LABEL[widget.id]}>
               <WidgetBody widget={widget} month={month} summary={summary} yearRows={yearRows} points={points} figure={figure} onEditAsset={openAsset} onEditItem={openItem} />
             </Card>
           </div>
         ))}
-      </div>
+      </div> : null}
 
-      <Card title="ホームの表示">
-        <ul className="grid gap-2">
+      <details className="card p-4">
+        <summary className="cursor-pointer text-sm font-semibold">ホームの表示</summary>
+        <ul className="mt-3 grid gap-2">
           {widgets.map((widget, index) => (
             <li key={widget.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <label className="flex items-center gap-2">
@@ -170,22 +181,40 @@ function HomeBody({
             </li>
           ))}
         </ul>
-      </Card>
-
-      <Card title="これから追加するウィジェット">
-        <p className="mb-3 text-sm muted">ここには名前だけを出しています。金額もグラフもありません。</p>
-        <ul className="grid gap-2 text-sm">
-          {UNIMPLEMENTED_WIDGETS.map((widget) => (
-            <li key={widget.label} className="flex items-center justify-between gap-3">
-              <span>{widget.label}</span>
-              <span className="badge">{widget.phase}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      </details>
       {pad ? <YenPad title={pad.title} initial={pad.initial} onCommit={pad.commit} onClose={() => setPad(null)} /> : null}
     </div>
   )
+}
+
+function HomePriorities() {
+  const data = useStore().data
+  if (!data) return null
+  const interests = data.onboarding?.status === 'completed' ? data.onboarding.interests : []
+  const chosen = INTERESTS.filter(({ id }) => interests.includes(id))
+  const template = normalTemplate(data.templates)
+  const forecast = forecastScenario(data, BASE_SCENARIO, 10, new Date())
+  const result = 'points' in forecast ? forecast.points.at(-1) : undefined
+  const basis = forecast.reference
+  const income = template ? basis.income : null
+  const living = template ? basis.living : null
+  const investment = template ? basis.investment : null
+  const surplus = income !== null && living !== null && investment !== null ? income - living - investment : null
+  const known = (value: number | null) => value === null ? '未確認' : formatYen(value)
+  return <Card title="現在地とこれから">
+    <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
+      <div><dt className="font-medium">普段のお金の流れ</dt><dd className="muted">
+        手取り {known(income)} ／ 生活費 {known(living)} ／ 積立 {known(investment)}
+      </dd><dd>毎月の現金余剰 {surplus === null || !Number.isSafeInteger(surplus) ? '未確認' : formatSignedYen(surplus)}</dd></div>
+      <div><dt className="font-medium">今の生活を続けると、10年後は？</dt>
+        <dd>{result ? `現金残高の試算 ${formatYen(result.cash)}` : '未試算。現金残高と普段の収支がそろうと確認できます。'}</dd>
+        <dd><a className="underline" href="#/scenario">将来の予定と予測を見る</a></dd></div>
+    </dl>
+    {chosen.length ? <div className="mt-3 border-t border-[var(--line)] pt-3">
+      <h3 className="mb-2 text-sm font-medium">気になっていること</h3>
+      <div className="flex flex-wrap gap-2">{chosen.map(({ id, label, href }) => <a key={id} href={href} className="btn text-sm">{label}</a>)}</div>
+    </div> : null}
+  </Card>
 }
 
 function WidgetBody({

@@ -12,7 +12,6 @@ import {
   copyMonth,
   insertRecurring,
   loadEmpty,
-  loadSample,
   removeAsset,
   removeItem,
   removeRecurring,
@@ -29,12 +28,14 @@ import {
   type ActionResult,
   type BulkRow,
 } from '../domain/actions.ts'
-import { deserialize, INVALID_DATA, LEGACY_BACKUP_KEY, restoreLegacyData, STORAGE_KEY, V2_BACKUP_KEY, V3_BACKUP_KEY, V4_BACKUP_KEY, V5_BACKUP_KEY, V6_BACKUP_KEY, writeData } from '../domain/storage.ts'
+import { deserialize, INVALID_DATA, LEGACY_BACKUP_KEY, restoreLegacyData, STORAGE_KEY, V2_BACKUP_KEY, V3_BACKUP_KEY, V4_BACKUP_KEY, V5_BACKUP_KEY, V6_BACKUP_KEY, V7_BACKUP_KEY, writeData } from '../domain/storage.ts'
 import { editScenario, type ScenarioEdit } from '../domain/scenarios.ts'
 import { saveCombination, type Composition } from '../engine/scenarioCombination.ts'
 import { adoptPlan } from '../engine/planAdoption.ts'
-import { saveStartingPoint, splitStartingCash, type StartingPointInput } from '../domain/startingPoint.ts'
+import { createOnboardedData, saveStartingPoint, splitStartingAsset, type StartingPointInput } from '../domain/startingPoint.ts'
 import { recordEventExecution } from '../domain/planRecords.ts'
+import { createId } from '../domain/ids.ts'
+import { isAge, isInterests, type OnboardingDraft, type Interest } from '../domain/onboarding.ts'
 import { cancelLifeEvent, saveLifeEvent, type LifeEventInput } from '../domain/lifeEvents.ts'
 import { approveEvent, type EventRequest } from '../engine/eventApproval.ts'
 import { approvePart, cancelPart, type PartRequest } from '../engine/scenarioApproval.ts'
@@ -52,7 +53,10 @@ interface StoreApi {
   v4Backup: string | null
   v5Backup: string | null
   v6Backup: string | null
-  splitStartingCash: (name: string, amount: number) => string | null
+  v7Backup: string | null
+  finishOnboarding: (draft: OnboardingDraft) => string | null
+  saveProfile: (age: number | null, interests: Interest[]) => string | null
+  splitStartingAsset: (id: string, name: string, amount: number) => string | null
   saveStartingPoint: (input: StartingPointInput) => string | null
   saveCombination: (id: string, name: string, changes: Composition, token: string) => Promise<{ id: string } | { error: string }>
   adoptPlan: (id: string, reason: string, token: string) => Promise<string | null>
@@ -64,9 +68,7 @@ interface StoreApi {
   approveScenarioPart: (request: PartRequest, token: string) => Promise<string | null>
   cancelScenarioPart: (id: string) => Promise<string | null>
   editScenario: (edit: ScenarioEdit) => { error: string } | { id: string }
-  restoreLegacy: (version?: 1 | 2 | 3 | 4 | 5 | 6) => string | null
-  startSample: () => void
-  startEmpty: () => void
+  restoreLegacy: (version?: 1 | 2 | 3 | 4 | 5 | 6 | 7) => string | null
   saveAsset: (asset: Asset, mode: 'create' | 'edit') => string | null
   removeAsset: (id: string) => string | null
   bulkUpdate: (rows: BulkRow[], updatedOn: string) => string | null
@@ -90,7 +92,6 @@ interface StoreApi {
   setWidgetVisible: (id: WidgetId, visible: boolean) => void
   setWidgetOptions: (id: WidgetId, patch: Partial<Pick<WidgetConfig, 'size' | 'view' | 'period' | 'scope'>>) => void
   moveWidget: (id: WidgetId, direction: -1 | 1) => void
-  loadSample: () => string | null
   loadEmpty: () => string | null
   importJson: (text: string) => string | null
   exportJson: () => string
@@ -109,6 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [v4Backup, setV4Backup] = useState<string | null>(null)
   const [v5Backup, setV5Backup] = useState<string | null>(null)
   const [v6Backup, setV6Backup] = useState<string | null>(null)
+  const [v7Backup, setV7Backup] = useState<string | null>(null)
   const dataRef = useRef<AppData | null>(null)
   const rawRef = useRef<string | null>(null)
 
@@ -123,13 +125,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setV4Backup(localStorage.getItem(V4_BACKUP_KEY))
       setV5Backup(localStorage.getItem(V5_BACKUP_KEY))
       setV6Backup(localStorage.getItem(V6_BACKUP_KEY))
+      setV7Backup(localStorage.getItem(V7_BACKUP_KEY))
     } catch {
       setInvalid(true)
       setStorageNotice('ブラウザの保存領域にアクセスできません。')
       setBooted(true)
       return
     }
-    if (raw == null) {
+    if (raw === null) {
       setBooted(true)
       return
     }
@@ -163,6 +166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setV4Backup(localStorage.getItem(V4_BACKUP_KEY))
       setV5Backup(localStorage.getItem(V5_BACKUP_KEY))
       setV6Backup(localStorage.getItem(V6_BACKUP_KEY))
+      setV7Backup(localStorage.getItem(V7_BACKUP_KEY))
     } catch {
       setLegacyBackup(null)
       setV2Backup(null)
@@ -170,6 +174,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setV4Backup(null)
       setV5Backup(null)
       setV6Backup(null)
+      setV7Backup(null)
     }
     applyTheme(next.theme)
     setInvalid(false)
@@ -208,9 +213,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     v4Backup,
     v5Backup,
     v6Backup,
-    splitStartingCash: (name, amount) => {
+    v7Backup,
+    finishOnboarding: (draft) => {
+      const current = dataRef.current
+      const session = current?.onboarding?.status === 'pending' ? current.onboarding.id : null
+      if (draft.session !== session || (rawRef.current !== null && session === null)) {
+        return '別の画面で利用を開始したか、記録が更新されました。再読み込みしてください。'
+      }
+      const result = createOnboardedData(draft, current?.theme)
+      return 'error' in result ? result.error : commit(result.data)
+    },
+    saveProfile: (age, interests) => {
+      const current = dataRef.current
+      if (!current || !isAge(age) || !isInterests(interests)) return '年齢または関心テーマを確認してください。'
+      return commit({ ...current, onboarding: { status: 'completed', age, interests } })
+    },
+    splitStartingAsset: (id, name, amount) => {
       if (!dataRef.current) return 'データがありません。'
-      const result = splitStartingCash(dataRef.current, name, amount)
+      const result = splitStartingAsset(dataRef.current, id, name, amount)
       return 'error' in result ? result.error ?? '振り分けられませんでした。' : commit(result.data)
     },
     saveStartingPoint: (input) => {
@@ -248,7 +268,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return error ? { error } : { id: result.id }
     },
     restoreLegacy: (version = 1) => {
-      const backup = version === 6 ? v6Backup : version === 5 ? v5Backup : version === 4 ? v4Backup : version === 3 ? v3Backup : version === 2 ? v2Backup : legacyBackup
+      const backup = version === 7 ? v7Backup : version === 6 ? v6Backup : version === 5 ? v5Backup : version === 4 ? v4Backup : version === 3 ? v3Backup : version === 2 ? v2Backup : legacyBackup
       if (backup === null) return '移行前のデータがありません。'
       try {
         restoreLegacyData(localStorage, rawRef.current, backup)
@@ -258,8 +278,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.location.reload()
       return null
     },
-    startSample: () => commit(loadSample(dataRef.current?.theme ?? 'light')),
-    startEmpty: () => commit(loadEmpty(dataRef.current?.theme ?? 'light')),
     saveAsset: (asset, mode) => run((current) => saveAsset(current, asset, mode)),
     removeAsset: (id) => run((current) => removeAsset(current, id)),
     bulkUpdate: (rows, updatedOn) => run((current) => bulkUpdate(current, rows, updatedOn)),
@@ -301,12 +319,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!dataRef.current) return
       commit(reorderWidget(dataRef.current, id, direction))
     },
-    loadSample: () => commit(loadSample(dataRef.current?.theme ?? 'light')),
-    loadEmpty: () => commit(loadEmpty(dataRef.current?.theme ?? 'light')),
+    loadEmpty: () => commit({ ...loadEmpty(dataRef.current?.theme ?? 'light'), onboarding: { status: 'pending', id: createId() } }),
     importJson: (text) => {
       const parsed = deserialize(text)
       if (!parsed) return INVALID_DATA
-      return commit(acceptImport(parsed), text)
+      const restored = parsed.onboarding?.status === 'pending' ? { ...parsed, onboarding: null } : parsed
+      return commit(acceptImport(restored), text)
     },
     exportJson: () => rawRef.current ?? '',
   }

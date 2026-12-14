@@ -4,6 +4,7 @@ import { applyAccount, applyCategory, assetFormProfile, institutionGroups, OTHER
 import { createId } from '../domain/ids.ts'
 import { ACCOUNT_LABEL, ASSET_CATEGORIES, CATEGORY_LABEL, LIQUIDITIES, LIQUIDITY_LABEL } from '../domain/labels.ts'
 import { parseYen } from '../domain/money.ts'
+import { startingAssetType } from '../domain/startingPoint.ts'
 import { todayIso } from '../domain/months.ts'
 import type { AccountSystem, Asset, AssetCategory, Liquidity } from '../domain/types.ts'
 import { useStore } from '../state/store.tsx'
@@ -43,7 +44,7 @@ export function AssetPage() {
   }, [form])
   if (!data) return null
   const figure = totals(data.assets)
-  const startingCash = data.assets.find((asset) => asset.id.startsWith('starting-cash-') && asset.category === 'cash' && asset.marketValue > 0)
+  const startingAssets = data.assets.filter((asset) => asset.marketValue > 0 && startingAssetType(asset) !== undefined)
   const categorySum = figure.byCategory.reduce((sum, group) => sum + group.amount, 0)
   const accountSum = figure.byAccount.reduce((sum, group) => sum + group.amount, 0)
   const ordered = [...data.assets].sort((a, b) => {
@@ -72,43 +73,46 @@ export function AssetPage() {
 
   return (
     <div className="grid gap-3 pb-20">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card><p className="text-xs muted">総資産</p><p className="num text-xl font-semibold"><Money value={figure.assets} /></p></Card>
-        <Card><p className="text-xs muted">負債</p><p className="num text-xl font-semibold"><Money value={figure.liabilities} /></p></Card>
-        <Card><p className="text-xs muted">純資産</p><p className="num text-xl font-semibold"><Money value={figure.net} /></p></Card>
-        <Card><p className="text-xs muted">すぐ使える資産</p><p className="num text-xl font-semibold"><Money value={figure.liquid} /></p></Card>
-      </div>
-      <Card>
-        <p className="text-sm">
-          NISA <Money value={figure.nisa} />、iDeCo <Money value={figure.ideco} /> は口座の内訳です。総資産 <Money value={figure.assets} /> に含まれており、別には足していません。
-        </p>
-        <p className="mt-2 text-sm muted">
-          種類別の合計 <Money value={categorySum} />、口座制度別の合計 <Money value={accountSum} />。どちらも総資産と一致しています。
-        </p>
-      </Card>
+      {ordered.length ? <>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Card><p className="text-xs muted">総資産</p><p className="num text-xl font-semibold"><Money value={figure.assets} /></p></Card>
+          <Card><p className="text-xs muted">負債</p><p className="num text-xl font-semibold"><Money value={figure.liabilities} /></p></Card>
+          <Card><p className="text-xs muted">純資産</p><p className="num text-xl font-semibold"><Money value={figure.net} /></p></Card>
+          <Card><p className="text-xs muted">すぐ使える資産</p><p className="num text-xl font-semibold"><Money value={figure.liquid} /></p></Card>
+        </div>
+        <Card>
+          <p className="text-sm">
+            NISA <Money value={figure.nisa} />、iDeCo <Money value={figure.ideco} /> は口座の内訳です。総資産 <Money value={figure.assets} /> に含まれており、別には足していません。
+          </p>
+          <p className="mt-2 text-sm muted">
+            種類別の合計 <Money value={categorySum} />、口座制度別の合計 <Money value={accountSum} />。どちらも総資産と一致しています。
+          </p>
+        </Card>
+      </> : null}
       {notice ? <Notice>{notice}</Notice> : null}
-      {startingCash ? <Card title="概算の現金・預金を明細に分ける">
-        <details className="text-sm">
-          <summary className="cursor-pointer">残りの概算枠から振り分ける　<Money value={startingCash.marketValue} /></summary>
-          <p className="my-2 muted">振り分けた額は概算枠から差し引きます。資産の合計は変わりません。</p>
+      {startingAssets.length ? <Card title="概算を明細に分ける">
+        {startingAssets.map((asset) => (
+        <details key={asset.id} className="mt-2 text-sm">
+          <summary className="cursor-pointer">{asset.name} の残り　<Money value={asset.marketValue} /></summary>
+          <p className="my-2 muted">振り分けた額を概算枠から差し引き、資産や負債の合計を保ちます。</p>
           <form className="grid gap-2 sm:grid-cols-2" onSubmit={(event) => {
             event.preventDefault()
             const form = event.currentTarget
             const fields = new FormData(form)
             const amount = parseYen(String(fields.get('amount') ?? ''))
-            const error = amount === null ? '金額を確認してください。' : store.splitStartingCash(String(fields.get('name') ?? ''), amount)
-            setNotice(error ?? '概算枠から預金明細に振り分けました。')
+            const error = amount === null ? '金額を確認してください。' : store.splitStartingAsset(asset.id, String(fields.get('name') ?? ''), amount)
+            setNotice(error ?? '概算枠から明細へ振り分けました。')
             if (!error) form.reset()
           }}>
-            <Field label="預金明細の名前"><input className="field" name="name" required /></Field>
-            <Field label="振り分ける金額（円）"><input className="field" type="number" name="amount" min={1} max={startingCash.marketValue} step={1} required /></Field>
+            <Field label="明細の名前"><input className="field" name="name" required /></Field>
+            <Field label="振り分ける金額（円）"><input className="field" type="number" name="amount" min={1} max={asset.marketValue} step={1} required /></Field>
             <div><Button type="submit">概算枠から振り分ける</Button></div>
           </form>
-        </details>
+        </details>))}
       </Card> : null}
-      <div className="flex flex-wrap gap-2">
+      {ordered.length ? <div className="flex flex-wrap gap-2">
         <Button onClick={() => { setForm(null); setBulk((value) => !value) }}>{bulk ? '一覧に戻る' : '評価額を一括更新'}</Button>
-      </div>
+      </div> : null}
       {form ? (
         <>
           <button type="button" className="add-backdrop" aria-label="閉じる" onClick={() => setForm(null)} />
@@ -127,7 +131,10 @@ export function AssetPage() {
       </button>
       {bulk ? <BulkEditor onNotice={setNotice} onClose={() => setBulk(false)} /> : null}
       <Card title="資産と負債">
-        {ordered.length === 0 ? <p className="text-sm muted">まだ登録がありません。</p> : null}
+        {ordered.length === 0 ? <div className="grid gap-2">
+          <p className="text-sm muted">現金や預金など、把握している資産から入力できます。</p>
+          <div><Button tone="primary" onClick={openCreate}>最初の資産を追加</Button></div>
+        </div> : null}
         <ul className="grid gap-3">
           {ordered.map((asset) => (
             <li key={asset.id} className="grid gap-2 border-b border-[var(--line)] pb-3 md:grid-cols-[1fr_auto] md:items-center">

@@ -32,7 +32,7 @@ describe('旧保存データの保護', () => {
 
   it('旧JSONを変換し、旧修正案と収支を保持して原文に戻せる', () => {
     const initial = deserialize(original)!
-    expect(initial.version).toBe(7)
+    expect(initial.version).toBe(8)
     expect(initial.decisions).toEqual([])
     expect(initial.scenarios[0].revision?.living).toBe(190000)
     expect(initial.items[0].amount).toBe(320000)
@@ -81,7 +81,7 @@ describe('旧保存データの保護', () => {
     const v3 = JSON.stringify({ ...initial, version: 3, lifeEvents: undefined, planSnapshots: undefined, eventExecutions: undefined })
     const v2 = JSON.stringify({ ...initial, version: 2, appliedParts: undefined, lifeEvents: undefined, planSnapshots: undefined, eventExecutions: undefined })
     const data = deserialize(v3)!
-    expect(data.version).toBe(7)
+    expect(data.version).toBe(8)
     expect(data.scenarios[0].revision).toEqual(initial.scenarios[0].revision)
     const saved = storage(v3)
     saved.setItem(LEGACY_BACKUP_KEY, original)

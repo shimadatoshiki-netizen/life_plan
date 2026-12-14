@@ -1,6 +1,7 @@
 import { normalizeDashboard } from './dashboard.ts'
 import { parseDecisions } from './decision.ts'
 import { parseEventExecutions, parsePlanSnapshots } from './planRecords.ts'
+import { isOnboardingState } from './onboarding.ts'
 import { parseLifeEvents } from './lifeEvents.ts'
 import { parseAppliedParts } from './scenarioParts.ts'
 import { ACCOUNT_SYSTEMS, ASSET_CATEGORIES, CASHFLOW_KINDS, LIQUIDITIES } from './labels.ts'
@@ -34,6 +35,7 @@ export const V3_BACKUP_KEY = 'asset-plan.pre-v4'
 export const V4_BACKUP_KEY = 'asset-plan.pre-v5'
 export const V5_BACKUP_KEY = 'asset-plan.pre-v6'
 export const V6_BACKUP_KEY = 'asset-plan.pre-v7'
+export const V7_BACKUP_KEY = 'asset-plan.pre-v8'
 const RECOVERY_BACKUP_KEY = 'asset-plan.unreadable'
 export const INVALID_DATA = '対応していない形式、または読み取れない項目があります。元のデータは保持しています。'
 
@@ -49,7 +51,7 @@ export function writeData(storage: StorageAccess, expected: string | null, next:
     if (previous !== null && previous !== expected) throw new Error('退避済みの原文があります。現在のデータは変更していません。')
     if (previous === null) storage.setItem(RECOVERY_BACKUP_KEY, expected)
   }
-  for (const [version, key] of [[1, LEGACY_BACKUP_KEY], [2, V2_BACKUP_KEY], [3, V3_BACKUP_KEY], [4, V4_BACKUP_KEY], [5, V5_BACKUP_KEY], [6, V6_BACKUP_KEY]] as const) {
+  for (const [version, key] of [[1, LEGACY_BACKUP_KEY], [2, V2_BACKUP_KEY], [3, V3_BACKUP_KEY], [4, V4_BACKUP_KEY], [5, V5_BACKUP_KEY], [6, V6_BACKUP_KEY], [7, V7_BACKUP_KEY]] as const) {
     const legacy = readable && rawVersion(expected) === version ? expected
       : imported && rawVersion(imported) === version && deserialize(imported) ? imported : null
     if (legacy !== null && storage.getItem(key) === null) storage.setItem(key, legacy)
@@ -60,7 +62,7 @@ export function writeData(storage: StorageAccess, expected: string | null, next:
 
 export function restoreLegacyData(storage: StorageAccess, expected: string | null, backup: string): void {
   const version = rawVersion(backup)
-  if ((version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) || !deserialize(backup)) throw new Error('復元用の旧データを検証できませんでした。')
+  if ((version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) || !deserialize(backup)) throw new Error('復元用の旧データを検証できませんでした。')
   if (storage.getItem(STORAGE_KEY) !== expected) throw new Error('別の画面でデータが更新されました。再読み込みしてください。')
   storage.setItem(STORAGE_KEY, backup)
 }
@@ -87,7 +89,7 @@ export function deserialize(text: string): AppData | null {
 }
 
 export function parseAppData(value: unknown): AppData | null {
-  if (!isRecord(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 7)) return null
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 7 && value.version !== 8)) return null
   if (value.dataset !== 'sample' && value.dataset !== 'real') return null
   if (value.theme !== 'light' && value.theme !== 'dark') return null
   const assets = parseAssets(value.assets)
@@ -116,7 +118,7 @@ export function parseAppData(value: unknown): AppData | null {
   const appliedParts = value.version >= 3 ? parseAppliedParts(value.appliedParts, scenarios, decisions, lifeEvents) : []
   if (!appliedParts || (value.version < 7 && appliedParts.some(({ scheduleShift }) => scheduleShift !== undefined))) return null
   const data: AppData = {
-    version: 7,
+    version: 8,
     dataset: value.dataset as Dataset,
     theme: value.theme as Theme,
     assets,
@@ -133,13 +135,20 @@ export function parseAppData(value: unknown): AppData | null {
     planSnapshots: [],
     eventExecutions: [],
   }
-  if (value.version === 7) {
+  if (value.version >= 7) {
     const plans = parsePlanSnapshots(value.planSnapshots, data)
     const executions = parseEventExecutions(value.eventExecutions, data)
     if (!plans || !executions) return null
     data.planSnapshots = plans
     data.eventExecutions = executions
   } else if (Object.hasOwn(value, 'planSnapshots') || Object.hasOwn(value, 'eventExecutions')) return null
+  if (Object.hasOwn(value, 'onboarding')) {
+    if (value.version !== 8 || !isOnboardingState(value.onboarding)) return null
+    if (value.onboarding?.status === 'pending' && (data.dataset !== 'real' || [
+      assets, snapshots, items, recurring, templates, scenarios, decisions, lifeEvents, appliedParts, data.planSnapshots, data.eventExecutions,
+    ].some((records) => records.length > 0))) return null
+    data.onboarding = value.onboarding
+  }
   const { dashboard, ...input } = value
   const { dashboard: normalized, ...output } = data
   if (!preservesInput(input, { ...output, version: value.version })) return null

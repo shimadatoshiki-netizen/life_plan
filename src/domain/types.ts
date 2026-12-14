@@ -1,4 +1,5 @@
 import type { DecisionRecord } from './decision.ts'
+import type { OnboardingState } from './onboarding.ts'
 import type { EventExecution, PlanSnapshot } from './planRecords.ts'
 import type { LifeEvent } from './lifeEvents.ts'
 import type { AppliedScenarioPart } from './scenarioParts.ts'
@@ -189,7 +190,8 @@ export interface Scenario {
 }
 
 export interface AppData {
-  version: 7
+  version: 8
+  onboarding?: OnboardingState | null
   dataset: Dataset
   theme: Theme
   assets: Asset[]

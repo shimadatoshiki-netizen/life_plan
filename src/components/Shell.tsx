@@ -9,6 +9,7 @@ import { AnalysisPage } from './AnalysisPage.tsx'
 import { AssetPage } from './AssetPage.tsx'
 import { CashflowPage } from './CashflowPage.tsx'
 import { HistoryPage } from './HistoryPage.tsx'
+import { Onboarding } from './Onboarding.tsx'
 import { HomePage } from './HomePage.tsx'
 import { ScenarioPage } from './ScenarioPage.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
@@ -48,25 +49,19 @@ export function Shell() {
     return <p className="p-6 text-sm muted">読み込み中</p>
   }
 
+  const onboarding = store.data?.onboarding
+  if (!store.invalid && (!store.data || onboarding?.status === 'pending')) {
+    const session = onboarding?.status === 'pending' ? onboarding.id : null
+    return <Onboarding key={session ?? 'new'} session={session} />
+  }
+
   if (!store.data) {
     return (
       <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 px-4 py-10">
         <Brand />
         <p>いまの資産と毎月の出入りを、このブラウザの中だけに記録します。外部へは送りません。</p>
-        {store.invalid ? (
-          <>
-            <Notice>{store.storageNotice}</Notice>
-            <BackupControls />
-          </>
-        ) : (
-          <p className="text-sm muted">初回はサンプルで画面を確かめるか、空の状態から自分の数字を入れられます。</p>
-        )}
-        {store.invalid ? null : (
-          <div className="flex flex-wrap gap-2">
-            <Button tone="primary" onClick={store.startSample}>サンプルで試す</Button>
-            <Button onClick={store.startEmpty}>空ではじめる</Button>
-          </div>
-        )}
+        <Notice>{store.storageNotice}</Notice>
+        <BackupControls />
       </main>
     )
   }
@@ -81,7 +76,6 @@ export function Shell() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Brand />
         <div className="flex items-center gap-2">
-          <span className="badge">{data.dataset === 'sample' ? 'サンプルデータ' : '実データ'}</span>
           <Button onClick={() => store.setTheme(data.theme === 'dark' ? 'light' : 'dark')}>
             {data.theme === 'dark' ? 'ライト' : 'ダーク'}
           </Button>
@@ -95,6 +89,7 @@ export function Shell() {
         ))}
       </nav>
       <main className="mt-5" key={data.dataset}>
+        {data.dataset === 'sample' && route === 'home' ? <div className="mb-3"><Notice>以前の試用データが残っています。ご自身の記録を始める場合は設定から初期化できます。</Notice> <a className="mt-2 inline-block text-sm underline" href="#/settings">設定で記録を確認する</a></div> : null}
         {store.storageNotice ? <Notice>{store.storageNotice}</Notice> : null}
         {route === 'home' ? <HomePage /> : null}
         {route === 'assets' ? <AssetPage /> : null}

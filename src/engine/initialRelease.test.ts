@@ -3,10 +3,11 @@ import { totals } from '../domain/aggregate.ts'
 import { compareFree } from '../domain/freeDecision.ts'
 import { saveLifeEvent } from '../domain/lifeEvents.ts'
 import { recordEventExecution } from '../domain/planRecords.ts'
-import { createEmptyData, createSampleData } from '../domain/sample.ts'
+import { createSampleData } from '../domain/sample.ts'
+import { createEmptyData } from '../domain/emptyData.ts'
 import { effectiveChanges, forecastParts } from '../domain/scenarioParts.ts'
 import { editScenario } from '../domain/scenarios.ts'
-import { saveStartingPoint, splitStartingCash } from '../domain/startingPoint.ts'
+import { saveStartingPoint, splitStartingAsset } from '../domain/startingPoint.ts'
 import { deserialize, restoreLegacyData, serialize, STORAGE_KEY, V6_BACKUP_KEY, writeData } from '../domain/storage.ts'
 import type { AppData } from '../domain/types.ts'
 import { approveEvent, prepareEvent } from './eventApproval.ts'
@@ -39,10 +40,10 @@ describe('初期利用版の保存と比較', () => {
     const estimate = success(saveStartingPoint(blank, { confirmed: false, cash: 200000, income: null, living: 0, investment: null }, now)).data
     expect(estimate.items).toEqual([])
     expect(estimate.templates[0].items.map((item) => item.amount)).toEqual([0])
-    const split = success(splitStartingCash(estimate, '預金', 120000, now)).data
+    const split = success(splitStartingAsset(estimate, estimate.assets[0].id, '預金', 120000, now)).data
     expect(split.assets.map(({ marketValue }) => marketValue)).toEqual([80000, 120000])
     expect(totals(split.assets).assets).toBe(totals(estimate.assets).assets)
-    expect(splitStartingCash(split, '超過', 100000, now)).toHaveProperty('error')
+    expect(splitStartingAsset(split, split.assets[0].id, '超過', 100000, now)).toHaveProperty('error')
   })
 
   it('別案で適用月を変更し、採用条件と元の部品を保存する', () => {
