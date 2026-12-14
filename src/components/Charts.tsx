@@ -158,9 +158,17 @@ export function YearTable({
   )
 }
 
-export function PlanChart({ original, adjusted }: { original: PlanPoint[]; adjusted: PlanPoint[] }) {
+export function PlanChart({
+  original, adjusted, metric = 'net', labels = ['当初計画', '調整後'], dashed = false,
+}: {
+  original: PlanPoint[]
+  adjusted: PlanPoint[]
+  metric?: 'net' | 'cash'
+  labels?: readonly [string, string]
+  dashed?: boolean
+}) {
   if (original.length < 2 || adjusted.length !== original.length) return <p className="text-sm muted">推移を描く期間が足りません。</p>
-  const values = [...original.map((point) => point.net), ...adjusted.map((point) => point.net)]
+  const values = [...original.map((point) => point[metric]), ...adjusted.map((point) => point[metric])]
   const max = Math.max(...values, 0)
   const min = Math.min(...values, 0)
   const width = 640
@@ -172,16 +180,16 @@ export function PlanChart({ original, adjusted }: { original: PlanPoint[]; adjus
   const span = max - min || 1
   const x = (index: number) => padL + (index * (width - padL - padR)) / Math.max(original.length - 1, 1)
   const y = (value: number) => padT + ((max - value) * (height - padT - padB)) / span
-  const line = (points: PlanPoint[]) => points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(1)} ${y(point.net).toFixed(1)}`).join(' ')
+  const line = (points: PlanPoint[]) => points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(1)} ${y(point[metric]).toFixed(1)}`).join(' ')
   const start = original[0]
   const endOriginal = original.at(-1)
   const endAdjusted = adjusted.at(-1)
   return (
     <div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label={`当初計画と調整後の純資産。開始 ${formatYen(start.net)}。当初計画の終点 ${formatYen(endOriginal?.net ?? 0)}。調整後の終点 ${formatYen(endAdjusted?.net ?? 0)}。`}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label={`${labels.join('と')}の${metric === 'net' ? '純資産' : '現金残高'}。開始 ${formatYen(start[metric])}。${labels[0]}の終点 ${formatYen(endOriginal?.[metric] ?? 0)}。${labels[1]}の終点 ${formatYen(endAdjusted?.[metric] ?? 0)}。`}>
         <line x1={padL} x2={width - padR} y1={y(0)} y2={y(0)} stroke="var(--line)" />
         <path d={line(original)} fill="none" stroke="var(--fixed)" strokeWidth="2.5" />
-        <path d={line(adjusted)} fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+        <path d={line(adjusted)} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeDasharray={dashed ? '6 4' : undefined} />
         {original.map((point, index) => {
           const step = original.length > 12 ? 5 : 1
           if (index % step !== 0 && index !== original.length - 1) return null
@@ -193,8 +201,8 @@ export function PlanChart({ original, adjusted }: { original: PlanPoint[]; adjus
         })}
       </svg>
       <div className="mt-2 flex flex-wrap gap-4 text-sm">
-        <span className="flex items-center gap-2"><span className="inline-block h-1 w-6" style={{ background: 'var(--fixed)' }} />当初計画</span>
-        <span className="flex items-center gap-2"><span className="inline-block h-1 w-6" style={{ background: 'var(--accent)' }} />調整後</span>
+        <span className="flex items-center gap-2"><span className="inline-block h-1 w-6" style={{ background: 'var(--fixed)' }} />{labels[0]}</span>
+        <span className="flex items-center gap-2"><span className={dashed ? 'inline-block w-6 border-t-2 border-dashed border-[var(--accent)]' : 'inline-block h-1 w-6 bg-[var(--accent)]'} />{labels[1]}</span>
       </div>
     </div>
   )

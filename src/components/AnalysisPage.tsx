@@ -8,17 +8,8 @@ import { fixedShare, largestCategory, planGaps } from '../domain/review.ts'
 import { PLAN_SCENARIO_ID, baselineFlows } from '../engine/plan.ts'
 import { simulate } from '../engine/simulate.ts'
 import { useStore } from '../state/store.tsx'
+import { LifeAnalysis } from './LifeAnalysis.tsx'
 import { Button, Card, Money, Notice } from './ui.tsx'
-
-const later = [
-  '目標との差',
-  '収入が減ったときの耐性',
-  '相場が下がったときの耐性',
-  '現金を増やす',
-  '将来の出費の時期をずらす',
-  '収入を増やす',
-  '資産配分を変える',
-]
 
 export function AnalysisPage() {
   const store = useStore()
@@ -102,7 +93,7 @@ export function AnalysisPage() {
             <dt className="muted">資金不足の月数</dt>
             <dd>
               {original.implemented
-                ? <>利回り 0% の当初計画では、10年のうち資金不足が {original.shortfallMonths} か月です。</>
+                ? <>利回り 0% の現状の基準では、10年のうち資金不足が {original.shortfallMonths} か月です。</>
                 : original.reason}
               {revision?.implemented ? <> 残している修正案では {revision.shortfallMonths} か月です。</> : null}
             </dd>
@@ -141,16 +132,7 @@ export function AnalysisPage() {
           <a className="btn" href="#/scenario">シナリオで推移を見る</a>
         </div>
       </Card>
-      <Card title="まだ出さないもの">
-        <ul className="grid gap-2 text-sm">
-          {later.map((item) => (
-            <li key={item} className="flex items-center justify-between gap-3">
-              <span>{item}</span>
-              <span className="badge">未実装</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <LifeAnalysis data={data} />
     </div>
   )
 }

@@ -14,6 +14,8 @@ export interface SimulationInput {
     inflationBps: number
   }
   horizonYears: number
+  cashChanges?: ReadonlyMap<string, number>
+  monthlyPoints?: boolean
 }
 
 export interface SimulationResult {
@@ -26,12 +28,12 @@ export interface SimulationResult {
 
 export const SIMULATION_OMISSIONS = [
   '日本の所得税、住民税、金融所得課税、NISA と iDeCo の税制の詳細',
-  '公的年金、退職金課税',
-  '物価変動の品目別の反映。インフレ率は計算に入れていない',
+  '公的年金の自動算定と退職金課税',
+  '物価変動の品目別の反映。物価上昇の簡易試算は分析画面で扱う',
   '社会保険料の段階的な変化',
   '金融機関の実際の価格と為替',
   '住宅などその他資産の値上がり',
-  'ローン返済による負債の減少',
+  'ローン返済による負債の減少。返済額の概算は分析画面で扱う',
 ] as const
 
 export function simulate(input: SimulationInput): SimulationResult {
@@ -50,6 +52,8 @@ export function simulate(input: SimulationInput): SimulationResult {
     investment: input.investment,
     expectedReturnBps: input.assumptions.expectedReturnBps,
     horizonYears: input.horizonYears,
+    cashChanges: input.cashChanges,
+    monthlyPoints: input.monthlyPoints,
   })
   return {
     implemented: true,

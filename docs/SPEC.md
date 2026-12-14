@@ -1,6 +1,8 @@
-# 資産プラン仕様
+# 資産プランの既存仕様ノート
 
-Phase 1 の実装基準です。ここに「Phase 1」と書いたものだけを動く機能にします。先のフェーズはデータの置き方と計算の決まりだけを残し、画面では未実装と表示します。未実装の機能に、それらしい金額やグラフは出しません。
+1.0の現行機能と簡易試算の範囲は [現行実装](CURRENT_STATE.md#version-10-初期利用版) を参照。このノートには初期プロトタイプの原設計を残している。
+
+既存の「資産プラン」の入力・集計仕様と旧フェーズ案を記録する。第1節・第6節のフェーズ区分、および第5節の将来方針には当初の計画が含まれる。現行の完成度は [現行実装の調査](CURRENT_STATE.md)、今後の要件・実装順は [設計資料の索引](README.md) を参照する。
 
 ## 1. 要件定義
 
@@ -35,8 +37,8 @@ Phase 1 ではやらないこと:
 | `#/home` | ホーム | 実装 |
 | `#/assets` | 資産管理 | 実装 |
 | `#/cashflow` | 収支管理 | 実装 |
-| `#/scenario` | シナリオ | 未実装の説明のみ |
-| `#/analysis` | 分析・改善 | 未実装の説明のみ |
+| `#/scenario` | シナリオ | 現行では簡易試算と修正案1件 |
+| `#/analysis` | 分析・改善 | 現行では記録との差と修正案への操作 |
 | `#/history` | 履歴 | 資産更新と月次収支の記録のみ |
 | `#/settings` | 設定 | 実装 |
 
@@ -174,19 +176,11 @@ Phase 1 ではやらないこと:
 
 定期項目: 費目、名前、区分、金額、有効。無効のものは候補に出さない。
 
-Now update CashflowPage UI - the big one. I'll rewrite the relevant sections.
-
-Also HomePage label.
-
-And check storage.test if it roundtrips items - group will be included automatically if it serializes whole object. JSON.stringify of sample will have group. Parse reads it. If a test compares exact objects, it still works.
-
-Let me look at storage tests.
-
 テンプレート: 名前、種別（通常月、臨時支出月、自由）、明細。サンプルには「通常月」と「臨時支出月」を入れる。
 
 ### ホームの配置
 
-実装済みウィジェットごとに、id、表示、並び、サイズ、表示形式、期間、範囲を持つ。Phase 1 で変更できるのは表示と並びだけ。サイズなどの初期値は保存するが、無効の操作からは変えない。
+実装済みウィジェットごとに、id、表示、並び、サイズ、表示形式、期間、範囲を持つ。現行画面では各ウィジェットの対応範囲に応じて変更できる。
 
 ### シナリオ（型のみ）
 
@@ -226,15 +220,15 @@ UI は集計関数の結果を描くだけにする。金額の意味は `src/do
 | `src/domain/sample.ts` | サンプル |
 | `src/domain/csv.ts` | CSV |
 | `src/domain/dashboard.ts` | ウィジェットの並び |
-| `src/engine/simulate.ts` | Phase 2 の入口。未実装を返す |
+| `src/engine/simulate.ts` | 現行の簡易試算の入口 |
 | `src/state/store.tsx` | 状態と localStorage |
 | `src/components/Shell.tsx` | 案内、ナビ、ハッシュ |
 | `src/components/HomePage.tsx` | ホーム |
 | `src/components/AssetPage.tsx` | 資産 |
 | `src/components/CashflowPage.tsx` | 収支 |
 | `src/components/CashflowBar.tsx` | 横棒 |
-| `src/components/ScenarioPage.tsx` | 未実装 |
-| `src/components/AnalysisPage.tsx` | 未実装 |
+| `src/components/ScenarioPage.tsx` | 2系列の簡易試算と修正案 |
+| `src/components/AnalysisPage.tsx` | 記録と通常月との差、指標、修正案への操作 |
 | `src/components/HistoryPage.tsx` | 履歴 |
 | `src/components/SettingsPage.tsx` | 設定 |
 

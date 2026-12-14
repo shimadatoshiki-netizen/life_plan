@@ -49,7 +49,7 @@ body {
     radial-gradient(900px 280px at 10% -10%, rgba(30, 107, 69, 0.08), transparent 50%),
     var(--bg);
   color: var(--ink);
-  font-family: 'IBM Plex Sans JP', 'Segoe UI', 'Hiragino Sans', sans-serif;
+  font-family: system-ui, 'Hiragino Sans', 'Yu Gothic UI', Meiryo, sans-serif;
 }
 
 button,
@@ -127,8 +127,8 @@ a {
 .nav a {
   color: inherit;
   text-decoration: none;
-  border-radius: 999px;
-  padding: 0.35rem 0.75rem;
+  border-radius: 0.75rem;
+  padding: 0.35rem 1rem;
   white-space: nowrap;
   border: 1px solid transparent;
 }

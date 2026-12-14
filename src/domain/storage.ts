@@ -1,4 +1,8 @@
 import { normalizeDashboard } from './dashboard.ts'
+import { parseDecisions } from './decision.ts'
+import { parseEventExecutions, parsePlanSnapshots } from './planRecords.ts'
+import { parseLifeEvents } from './lifeEvents.ts'
+import { parseAppliedParts } from './scenarioParts.ts'
 import { ACCOUNT_SYSTEMS, ASSET_CATEGORIES, CASHFLOW_KINDS, LIQUIDITIES } from './labels.ts'
 import { isIsoDate, isMonth } from './months.ts'
 import { isYen } from './money.ts'
@@ -24,6 +28,51 @@ import type {
 } from './types.ts'
 
 export const STORAGE_KEY = 'asset-plan.v1'
+export const LEGACY_BACKUP_KEY = 'asset-plan.pre-v2'
+export const V2_BACKUP_KEY = 'asset-plan.pre-v3'
+export const V3_BACKUP_KEY = 'asset-plan.pre-v4'
+export const V4_BACKUP_KEY = 'asset-plan.pre-v5'
+export const V5_BACKUP_KEY = 'asset-plan.pre-v6'
+export const V6_BACKUP_KEY = 'asset-plan.pre-v7'
+const RECOVERY_BACKUP_KEY = 'asset-plan.unreadable'
+export const INVALID_DATA = '対応していない形式、または読み取れない項目があります。元のデータは保持しています。'
+
+type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>
+
+export function writeData(storage: StorageAccess, expected: string | null, next: AppData, imported?: string): string {
+  const raw = serialize(next)
+  if (!deserialize(raw)) throw new Error('保存するデータを検証できませんでした。')
+  if (storage.getItem(STORAGE_KEY) !== expected) throw new Error('別の画面でデータが更新されました。再読み込みしてください。')
+  const readable = expected !== null && deserialize(expected) !== null
+  if (expected !== null && !readable) {
+    const previous = storage.getItem(RECOVERY_BACKUP_KEY)
+    if (previous !== null && previous !== expected) throw new Error('退避済みの原文があります。現在のデータは変更していません。')
+    if (previous === null) storage.setItem(RECOVERY_BACKUP_KEY, expected)
+  }
+  for (const [version, key] of [[1, LEGACY_BACKUP_KEY], [2, V2_BACKUP_KEY], [3, V3_BACKUP_KEY], [4, V4_BACKUP_KEY], [5, V5_BACKUP_KEY], [6, V6_BACKUP_KEY]] as const) {
+    const legacy = readable && rawVersion(expected) === version ? expected
+      : imported && rawVersion(imported) === version && deserialize(imported) ? imported : null
+    if (legacy !== null && storage.getItem(key) === null) storage.setItem(key, legacy)
+  }
+  storage.setItem(STORAGE_KEY, raw)
+  return raw
+}
+
+export function restoreLegacyData(storage: StorageAccess, expected: string | null, backup: string): void {
+  const version = rawVersion(backup)
+  if ((version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) || !deserialize(backup)) throw new Error('復元用の旧データを検証できませんでした。')
+  if (storage.getItem(STORAGE_KEY) !== expected) throw new Error('別の画面でデータが更新されました。再読み込みしてください。')
+  storage.setItem(STORAGE_KEY, backup)
+}
+
+function rawVersion(raw: string): unknown {
+  try {
+    const value: unknown = JSON.parse(raw)
+    return isRecord(value) ? value.version : null
+  } catch {
+    return null
+  }
+}
 
 export function serialize(data: AppData): string {
   return JSON.stringify(data)
@@ -38,7 +87,7 @@ export function deserialize(text: string): AppData | null {
 }
 
 export function parseAppData(value: unknown): AppData | null {
-  if (!isRecord(value) || value.version !== 1) return null
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6 && value.version !== 7)) return null
   if (value.dataset !== 'sample' && value.dataset !== 'real') return null
   if (value.theme !== 'light' && value.theme !== 'dark') return null
   const assets = parseAssets(value.assets)
@@ -46,9 +95,28 @@ export function parseAppData(value: unknown): AppData | null {
   const items = parseItems(value.items)
   const recurring = parseRecurring(value.recurring)
   const templates = parseTemplates(value.templates)
-  if (!assets || !snapshots || !items || !recurring || !templates) return null
-  return {
-    version: 1,
+  const decisions = value.version === 1 ? [] : parseDecisions(value.decisions)
+  if (!assets || !snapshots || !items || !recurring || !templates || !decisions) return null
+  const scenarios = parseScenarios(value.scenarios)
+  if (new Set(scenarios.map(({ id }) => id)).size !== scenarios.length) return null
+  for (const scenario of scenarios) {
+    const seen = new Set([scenario.id])
+    let from = scenario.copiedFromId
+    while (from !== undefined) {
+      const source = scenarios.find(({ id }) => id === from)
+      if (!source || seen.has(from)) return null
+      seen.add(from)
+      from = source.copiedFromId
+    }
+  }
+  const lifeEvents = value.version >= 5 ? parseLifeEvents(value.lifeEvents) : []
+  if (!lifeEvents || (value.version < 5 && Object.hasOwn(value, 'lifeEvents'))
+    || (value.version < 6 && lifeEvents.some(({ kind }) => kind === 'monthly-cashflow'))
+    || (value.version < 7 && lifeEvents.some(({ kind }) => kind === 'one-time-income'))) return null
+  const appliedParts = value.version >= 3 ? parseAppliedParts(value.appliedParts, scenarios, decisions, lifeEvents) : []
+  if (!appliedParts || (value.version < 7 && appliedParts.some(({ scheduleShift }) => scheduleShift !== undefined))) return null
+  const data: AppData = {
+    version: 7,
     dataset: value.dataset as Dataset,
     theme: value.theme as Theme,
     assets,
@@ -57,9 +125,47 @@ export function parseAppData(value: unknown): AppData | null {
     recurring,
     templates,
     dashboard: normalizeDashboard(value.dashboard),
-    scenarios: parseScenarios(value.scenarios),
+    scenarios,
     history: parseHistory(value.history),
+    decisions,
+    appliedParts,
+    lifeEvents,
+    planSnapshots: [],
+    eventExecutions: [],
   }
+  if (value.version === 7) {
+    const plans = parsePlanSnapshots(value.planSnapshots, data)
+    const executions = parseEventExecutions(value.eventExecutions, data)
+    if (!plans || !executions) return null
+    data.planSnapshots = plans
+    data.eventExecutions = executions
+  } else if (Object.hasOwn(value, 'planSnapshots') || Object.hasOwn(value, 'eventExecutions')) return null
+  const { dashboard, ...input } = value
+  const { dashboard: normalized, ...output } = data
+  if (!preservesInput(input, { ...output, version: value.version })) return null
+  if (dashboard !== undefined) {
+    if (!Array.isArray(dashboard)) return null
+    const ids = new Set<string>()
+    for (const widget of dashboard) {
+      if (!isRecord(widget) || typeof widget.id !== 'string' || ids.has(widget.id)) return null
+      ids.add(widget.id)
+      if (!preservesInput(widget, normalized.find((item) => item.id === widget.id))) return null
+    }
+  }
+  return data
+}
+
+// Known legacy defaults may add fields. Reject input that would lose or change a supplied field.
+function preservesInput(input: unknown, output: unknown): boolean {
+  if (Array.isArray(input)) {
+    return Array.isArray(output) && input.length === output.length
+      && input.every((item, index) => preservesInput(item, output[index]))
+  }
+  if (isRecord(input)) {
+    return isRecord(output) && Object.entries(input).every(([key, value]) =>
+      Object.hasOwn(output, key) && preservesInput(value, output[key]))
+  }
+  return input === output
 }
 
 function parseAssets(value: unknown): Asset[] | null {
@@ -193,6 +299,9 @@ function parseScenarios(value: unknown): Scenario[] {
     scenarios.push({
       id: item.id,
       name: item.name,
+      ...(typeof item.description === 'string' ? { description: item.description } : {}),
+      ...(typeof item.copiedFromId === 'string' ? { copiedFromId: item.copiedFromId } : {}),
+      ...(typeof item.archivedAt === 'string' && Number.isFinite(Date.parse(item.archivedAt)) ? { archivedAt: item.archivedAt } : {}),
       parts: [],
       original: parseTrack(item.original),
       latest: parseTrack(item.latest),

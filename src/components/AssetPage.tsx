@@ -43,6 +43,7 @@ export function AssetPage() {
   }, [form])
   if (!data) return null
   const figure = totals(data.assets)
+  const startingCash = data.assets.find((asset) => asset.id.startsWith('starting-cash-') && asset.category === 'cash' && asset.marketValue > 0)
   const categorySum = figure.byCategory.reduce((sum, group) => sum + group.amount, 0)
   const accountSum = figure.byAccount.reduce((sum, group) => sum + group.amount, 0)
   const ordered = [...data.assets].sort((a, b) => {
@@ -86,6 +87,25 @@ export function AssetPage() {
         </p>
       </Card>
       {notice ? <Notice>{notice}</Notice> : null}
+      {startingCash ? <Card title="概算の現金・預金を明細に分ける">
+        <details className="text-sm">
+          <summary className="cursor-pointer">残りの概算枠から振り分ける　<Money value={startingCash.marketValue} /></summary>
+          <p className="my-2 muted">振り分けた額は概算枠から差し引きます。資産の合計は変わりません。</p>
+          <form className="grid gap-2 sm:grid-cols-2" onSubmit={(event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const fields = new FormData(form)
+            const amount = parseYen(String(fields.get('amount') ?? ''))
+            const error = amount === null ? '金額を確認してください。' : store.splitStartingCash(String(fields.get('name') ?? ''), amount)
+            setNotice(error ?? '概算枠から預金明細に振り分けました。')
+            if (!error) form.reset()
+          }}>
+            <Field label="預金明細の名前"><input className="field" name="name" required /></Field>
+            <Field label="振り分ける金額（円）"><input className="field" type="number" name="amount" min={1} max={startingCash.marketValue} step={1} required /></Field>
+            <div><Button type="submit">概算枠から振り分ける</Button></div>
+          </form>
+        </details>
+      </Card> : null}
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => { setForm(null); setBulk((value) => !value) }}>{bulk ? '一覧に戻る' : '評価額を一括更新'}</Button>
       </div>

@@ -289,6 +289,13 @@ export function saveTemplate(data: AppData, template: Template): ActionResult {
   return succeed({ ...data, templates })
 }
 
+export function setNormalTemplate(data: AppData, id: string): ActionResult {
+  if (!data.templates.some((item) => item.id === id)) return fail('テンプレートが見つかりません')
+  const templates = data.templates.map((template): Template => template.id === id
+    ? { ...template, kind: 'normal' } : template.kind === 'normal' ? { ...template, kind: 'custom' } : template)
+  return succeed({ ...data, templates })
+}
+
 export function duplicateTemplate(data: AppData, id: string): ActionResult {
   const template = data.templates.find((item) => item.id === id)
   if (!template) return fail('テンプレートが見つかりません')
@@ -341,6 +348,7 @@ export function removeRecurring(data: AppData, id: string): ActionResult {
 export function savePlanRevision(
   data: AppData,
   draft: { living: number; investment: number; expectedReturnBps: number },
+  scenarioId: string = PLAN_SCENARIO_ID,
 ): ActionResult {
   if (!isYen(draft.living) || !isYen(draft.investment)) return fail('金額は0以上の整数にしてください')
   if (!isReturnBps(draft.expectedReturnBps)) return fail('利回りは0%から20%にしてください')
@@ -351,12 +359,13 @@ export function savePlanRevision(
     living: draft.living,
     investment: draft.investment,
   }
-  const current = data.scenarios.find((scenario) => scenario.id === PLAN_SCENARIO_ID)
+  const current = data.scenarios.find((scenario) => scenario.id === scenarioId)
+  if (current?.archivedAt || (!current && scenarioId !== PLAN_SCENARIO_ID)) return fail('編集できるシナリオが見つかりません。')
   const next: Scenario = current
     ? { ...current, revision: track }
     : { id: PLAN_SCENARIO_ID, name: 'いまのプラン', parts: [], original: null, latest: null, revision: track }
   const scenarios = current
-    ? data.scenarios.map((scenario) => (scenario.id === PLAN_SCENARIO_ID ? next : scenario))
+    ? data.scenarios.map((scenario) => (scenario.id === scenarioId ? next : scenario))
     : [...data.scenarios, next]
   const percent = (draft.expectedReturnBps / 100).toFixed(1)
   return succeed(

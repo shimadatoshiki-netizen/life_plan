@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { normalTemplate } from '../domain/cashflowTargets.ts'
 import { bucketItems, itemsInMonth, summarizeMonth, summarizeYear, sumField, sumRemainders } from '../domain/cashflow.ts'
 import { expenseHeadings, suggestHeading } from '../domain/heading.ts'
 import { createId } from '../domain/ids.ts'
@@ -19,6 +20,9 @@ export function CashflowPage() {
   const [notice, setNotice] = useState('')
   const [templateId, setTemplateId] = useState(data?.templates[0]?.id ?? '')
   const [templateName, setTemplateName] = useState('')
+  const [addingLineTo, setAddingLineTo] = useState<string | null>(null)
+  const [normalCandidate, setNormalCandidate] = useState<string | null>(null)
+  const [editingLine, setEditingLine] = useState<{ templateId: string; id: string; name: string; amount: string } | null>(null)
   const [draft, setDraft] = useState({ group: '', name: '', kind: 'variable' as CashflowKind, amount: '' })
   const [groupLocked, setGroupLocked] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -206,14 +210,66 @@ export function CashflowPage() {
             <li key={template.id} className="border-t border-[var(--line)] pt-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">{template.name} <span className="badge">{TEMPLATE_KIND_LABEL[template.kind]}</span></p>
-                <span className="flex gap-2">
+                <span className="flex flex-wrap gap-2">
+                  {normalTemplate(data.templates)?.id !== template.id ? <Button onClick={() => setNormalCandidate(template.id)}>通常月に設定</Button> : null}
                   <Button onClick={() => report(store.duplicateTemplate(template.id), 'テンプレートを複製しました')}>複製</Button>
                   <Button onClick={() => report(store.removeTemplate(template.id), 'テンプレートを削除しました')}>削除</Button>
                 </span>
               </div>
-              <ul className="mt-2 muted">
+              {normalCandidate === template.id ? <div className="my-2 grid gap-2">
+                <p>今後の試算の通常月を切り替えます。以前のテンプレートを参照する置換部品は、参照先を確認するまで未試算になります。</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button tone="primary" onClick={() => {
+                    report(store.setNormalTemplate(template.id), '通常月テンプレートを切り替えました')
+                    setNormalCandidate(null)
+                  }}>通常月の設定を確定</Button>
+                  <Button onClick={() => setNormalCandidate(null)}>やめる</Button>
+                </div>
+              </div> : null}
+              {normalTemplate(data.templates)?.id === template.id ? <div className="mt-2">
+                {addingLineTo === template.id ? <form className="grid gap-2 sm:grid-cols-3" onSubmit={(event) => {
+                  event.preventDefault()
+                  const fields = new FormData(event.currentTarget)
+                  const amount = parseYen(String(fields.get('amount') ?? ''))
+                  if (amount === null) { setNotice('金額を確認してください'); return }
+                  const error = store.saveTemplate({ ...template, items: [...template.items, { id: createId(), name: String(fields.get('name')),
+                    group: '', kind: fields.get('kind') as CashflowKind, amount }] })
+                  report(error, '通常月に明細を追加しました')
+                  if (!error) setAddingLineTo(null)
+                }}>
+                  <Field label="通常月に加える明細名"><input className="field" name="name" required /></Field>
+                  <Field label="通常月の明細区分"><select className="select" name="kind">{CASHFLOW_KINDS.map((kind) =>
+                    <option key={kind} value={kind}>{KIND_LABEL[kind]}</option>)}</select></Field>
+                  <Field label="通常月の明細額（円）"><input className="field" name="amount" type="number" required min={0} step={1} /></Field>
+                  <div className="flex flex-wrap gap-2 sm:col-span-3"><Button type="submit">通常月に保存</Button><Button onClick={() => setAddingLineTo(null)}>閉じる</Button></div>
+                </form> : <Button onClick={() => setAddingLineTo(template.id)}>通常月に明細を追加</Button>}
+              </div> : null}
+              <ul className="mt-2 grid gap-2">
                 {template.items.map((item) => (
-                  <li key={item.id}>{itemLabel(item.group, item.name)} · {KIND_LABEL[item.kind]} · {item.amount.toLocaleString('ja-JP')}円</li>
+                  <li key={item.id}>
+                    {editingLine?.templateId === template.id && editingLine.id === item.id
+                      ? <form className="grid gap-2" onSubmit={(event) => {
+                        event.preventDefault()
+                        const amount = parseYen(editingLine.amount)
+                        if (amount === null) { setNotice('金額は0以上の整数にしてください'); return }
+                        const error = store.saveTemplate({ ...template, items: template.items.map((line) =>
+                          line.id === item.id ? { ...line, name: editingLine.name, amount } : line) })
+                        report(error, 'テンプレートの明細を保存しました')
+                        if (!error) setEditingLine(null)
+                      }}>
+                        <Field label="テンプレート明細の名前"><TextInput value={editingLine.name} onChange={(name) => setEditingLine({ ...editingLine, name })} required /></Field>
+                        <Field label="テンプレート明細の月額"><TextInput inputMode="numeric" value={editingLine.amount} onChange={(amount) => setEditingLine({ ...editingLine, amount })} required /></Field>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="submit" tone="primary">明細を保存</Button>
+                          <Button onClick={() => setEditingLine(null)}>やめる</Button>
+                        </div>
+                      </form>
+                      : <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words muted">{itemLabel(item.group, item.name)} · {KIND_LABEL[item.kind]} · {item.amount.toLocaleString('ja-JP')}円</span>
+                        {normalTemplate(data.templates)?.id === template.id ? <Button onClick={() =>
+                          setEditingLine({ templateId: template.id, id: item.id, name: item.name, amount: String(item.amount) })}>編集</Button> : null}
+                      </div>}
+                  </li>
                 ))}
               </ul>
             </li>

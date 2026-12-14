@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { assetsToCsv, cashflowToCsv } from '../domain/csv.ts'
 import { useStore } from '../state/store.tsx'
+import { BackupControls } from './BackupControls.tsx'
 import { Button, Card, Notice, downloadText } from './ui.tsx'
 
 export function SettingsPage() {
@@ -11,8 +12,12 @@ export function SettingsPage() {
   if (!data) return null
 
   const replace = () => {
-    if (pending === 'sample') store.loadSample()
-    if (pending === 'empty') store.loadEmpty()
+    if (!pending) return
+    const error = pending === 'sample' ? store.loadSample() : store.loadEmpty()
+    if (error) {
+      setNotice(error)
+      return
+    }
     setPending(null)
     setNotice(pending === 'sample' ? 'サンプルデータに置き換えました' : '空の実データにしました')
   }
@@ -29,7 +34,7 @@ export function SettingsPage() {
         </div>
       </Card>
       <Card title="サンプルと実データ">
-        <p className="text-sm">いまは{data.dataset === 'sample' ? 'サンプルデータ' : '実データ'}です。入れ替えると、いまの資産と収支は置き換わります。テーマは残します。</p>
+        <p className="text-sm">いまは{data.dataset === 'sample' ? 'サンプルデータ' : '実データ'}です。入れ替えると、いまの資産・収支・判断・イベント・シナリオ・採用計画・実行の記録が置き換わります。テーマは残します。</p>
         {pending ? (
           <div className="mt-3 grid gap-2">
             <p className="text-sm">先に JSON を書き出してから置き換えてください。</p>
@@ -47,28 +52,11 @@ export function SettingsPage() {
       </Card>
       <Card title="バックアップ">
         <p className="text-sm">データはこのブラウザだけにあります。外部には送信しません。</p>
+        <BackupControls />
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button onClick={() => downloadText(`asset-plan-${stamp()}.json`, store.exportJson(), 'application/json')}>JSON を書き出す</Button>
           <Button onClick={() => downloadText(`assets-${stamp()}.csv`, assetsToCsv(data.assets), 'text/csv')}>資産を CSV で書き出す</Button>
           <Button onClick={() => downloadText(`cashflow-${stamp()}.csv`, cashflowToCsv(data.items), 'text/csv')}>収支を CSV で書き出す</Button>
         </div>
-        <label className="mt-4 grid gap-1 text-sm">
-          <span className="muted">JSON を読み込む</span>
-          <input
-            className="text-sm"
-            type="file"
-            accept="application/json,.json"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (!file) return
-              void file.text().then((text) => {
-                const error = store.importJson(text)
-                setNotice(error ?? 'JSON を読み込みました')
-              })
-            }}
-          />
-        </label>
       </Card>
       <Card title="世帯の記録">
         <p className="text-sm">ホームの表示範囲で世帯を選ぶと、その枠は空になります。資産と収支の保存は個人のままです。サイズ、期間、グラフと表の切替はホームの表示で保存します。</p>

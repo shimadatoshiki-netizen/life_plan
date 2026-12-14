@@ -1,3 +1,8 @@
+import type { DecisionRecord } from './decision.ts'
+import type { EventExecution, PlanSnapshot } from './planRecords.ts'
+import type { LifeEvent } from './lifeEvents.ts'
+import type { AppliedScenarioPart } from './scenarioParts.ts'
+
 export type Yen = number
 
 export type AssetCategory =
@@ -174,6 +179,9 @@ export interface ScenarioTrack {
 export interface Scenario {
   id: string
   name: string
+  description?: string
+  copiedFromId?: string
+  archivedAt?: string
   parts: ScenarioPart[]
   original: ScenarioTrack | null
   latest: ScenarioTrack | null
@@ -181,7 +189,7 @@ export interface Scenario {
 }
 
 export interface AppData {
-  version: 1
+  version: 7
   dataset: Dataset
   theme: Theme
   assets: Asset[]
@@ -192,4 +200,9 @@ export interface AppData {
   dashboard: WidgetConfig[]
   scenarios: Scenario[]
   history: HistoryEvent[]
+  decisions: DecisionRecord[]
+  appliedParts: AppliedScenarioPart[]
+  lifeEvents: LifeEvent[]
+  planSnapshots: PlanSnapshot[]
+  eventExecutions: EventExecution[]
 }

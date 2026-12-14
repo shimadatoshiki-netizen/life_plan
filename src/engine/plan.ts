@@ -1,4 +1,5 @@
 import { shiftMonth, isMonth } from '../domain/months.ts'
+import { normalTemplate } from '../domain/cashflowTargets.ts'
 import type { Asset, AssetCategory, CashflowItem, CashflowKind, Template } from '../domain/types.ts'
 import { isYen } from '../domain/money.ts'
 
@@ -65,7 +66,7 @@ export function openingBalances(assets: Asset[]): Opening {
 }
 
 export function baselineFlows(templates: Template[], items: CashflowItem[]): BaselineFlows {
-  const normal = templates.find((template) => template.kind === 'normal')
+  const normal = normalTemplate(templates)
   if (normal) return { ...sumFlows(normal.items), source: 'template' }
   const month = [...items.map((item) => item.month)].filter(isMonth).sort().at(-1)
   if (!month) return { income: 0, living: 0, investment: 0, source: 'empty' }
@@ -80,6 +81,8 @@ export function project(input: {
   investment: number
   expectedReturnBps: number
   horizonYears: number
+  cashChanges?: ReadonlyMap<string, number>
+  monthlyPoints?: boolean
 }): PlanResult {
   let { cash, invested, restricted } = input.opening
   const { flat, debt } = input.opening
@@ -88,11 +91,12 @@ export function project(input: {
   const monthly = input.expectedReturnBps / 10000 / 12
   const steps = input.horizonYears * 12
   for (let step = 1; step <= steps; step += 1) {
-    cash += input.income - input.living - input.investment
+    const month = shiftMonth(input.asOfMonth, step)
+    cash += input.income - input.living - input.investment + (input.cashChanges?.get(month) ?? 0)
     if (cash < 0) shortfallMonths += 1
     invested = Math.round((invested + input.investment) * (1 + monthly))
     restricted = Math.round(restricted * (1 + monthly))
-    if (step % 12 === 0) points.push(toPoint(shiftMonth(input.asOfMonth, step), cash, invested, restricted, flat, debt))
+    if (input.monthlyPoints || step % 12 === 0) points.push(toPoint(month, cash, invested, restricted, flat, debt))
   }
   return { points, shortfallMonths }
 }

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../state/store.tsx'
+import { Brand } from './Brand.tsx'
+import { BackupControls } from './BackupControls.tsx'
+import { DecisionFlow } from './DecisionFlow.tsx'
+import { DecisionPreviewPage } from './DecisionPreviewPage.tsx'
+import { decisionTheme } from '../domain/decisionThemes.ts'
 import { AnalysisPage } from './AnalysisPage.tsx'
 import { AssetPage } from './AssetPage.tsx'
 import { CashflowPage } from './CashflowPage.tsx'
@@ -7,7 +12,7 @@ import { HistoryPage } from './HistoryPage.tsx'
 import { HomePage } from './HomePage.tsx'
 import { ScenarioPage } from './ScenarioPage.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
-import { Button } from './ui.tsx'
+import { Button, Notice } from './ui.tsx'
 
 const ROUTES = [
   ['home', 'ホーム'],
@@ -29,10 +34,12 @@ function parseRoute(hash: string): RouteId {
 
 export function Shell() {
   const store = useStore()
-  const [route, setRoute] = useState<RouteId>(() => parseRoute(window.location.hash))
+  const [hash, setHash] = useState(() => window.location.hash)
+  const route = parseRoute(hash)
+  const query = new URLSearchParams(hash.split('?')[1])
 
   useEffect(() => {
-    const onHash = () => setRoute(parseRoute(window.location.hash))
+    const onHash = () => setHash(window.location.hash)
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -44,30 +51,35 @@ export function Shell() {
   if (!store.data) {
     return (
       <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 px-4 py-10">
-        <p className="text-sm muted">個人の資産と収支</p>
-        <h1 className="text-3xl font-semibold">資産プラン</h1>
+        <Brand />
         <p>いまの資産と毎月の出入りを、このブラウザの中だけに記録します。外部へは送りません。</p>
         {store.invalid ? (
-          <p className="text-sm bad">保存データを読めませんでした。このまま始めると、そのデータは置き換わります。</p>
+          <>
+            <Notice>{store.storageNotice}</Notice>
+            <BackupControls />
+          </>
         ) : (
           <p className="text-sm muted">初回はサンプルで画面を確かめるか、空の状態から自分の数字を入れられます。</p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button tone="primary" onClick={store.startSample}>サンプルで試す</Button>
-          <Button onClick={store.startEmpty}>空ではじめる</Button>
-        </div>
+        {store.invalid ? null : (
+          <div className="flex flex-wrap gap-2">
+            <Button tone="primary" onClick={store.startSample}>サンプルで試す</Button>
+            <Button onClick={store.startEmpty}>空ではじめる</Button>
+          </div>
+        )}
       </main>
     )
   }
 
   const data = store.data
+  const previewId = query.get('preview')
+  const previewDecision = data.decisions.find(({ id }) => id === previewId)
+  const previous = data.decisions.find(({ id }) => id === query.get('review'))
+  const theme = decisionTheme(previous?.comparison.themeId ?? query.get('decision'))
   return (
     <div className="mx-auto min-h-dvh max-w-6xl px-4 py-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs muted">個人の資産と収支</p>
-          <h1 className="text-xl font-semibold">資産プラン</h1>
-        </div>
+        <Brand />
         <div className="flex items-center gap-2">
           <span className="badge">{data.dataset === 'sample' ? 'サンプルデータ' : '実データ'}</span>
           <Button onClick={() => store.setTheme(data.theme === 'dark' ? 'light' : 'dark')}>
@@ -83,16 +95,22 @@ export function Shell() {
         ))}
       </nav>
       <main className="mt-5" key={data.dataset}>
+        {store.storageNotice ? <Notice>{store.storageNotice}</Notice> : null}
         {route === 'home' ? <HomePage /> : null}
         {route === 'assets' ? <AssetPage /> : null}
         {route === 'cashflow' ? <CashflowPage /> : null}
-        {route === 'scenario' ? <ScenarioPage /> : null}
+        {route === 'scenario' && previewId !== null ? (previewDecision
+          ? <DecisionPreviewPage key={`${previewDecision.id}:${query.get('plan') ?? ''}`} data={data} decision={previewDecision} preferred={query.get('plan') ?? undefined} />
+          : <p className="text-sm">判断が見つかりません。 <a className="underline" href="#/history">履歴を開く</a></p>) : null}
+        {route === 'scenario' && previewId === null ? theme
+          ? <DecisionFlow key={previous?.id ?? `${theme.id}:${query.get('topic') ?? ''}`} theme={theme} previous={previous} initialTopic={query.get('topic') ?? undefined} />
+          : <ScenarioPage selectedId={query.get('plan') ?? undefined} /> : null}
         {route === 'analysis' ? <AnalysisPage /> : null}
         {route === 'history' ? <HistoryPage /> : null}
         {route === 'settings' ? <SettingsPage /> : null}
       </main>
       <footer className="mt-8 pb-6 text-xs muted">
-        シナリオは、いまの資産と通常月からの試算です。分析は記録との差を出し、点数は付けません。税金、年金、価格、為替は計算に入れていません。
+        シナリオは、いまの資産と通常月からの試算です。年金等を含む手取りと物価上昇は、分析で手動設定できます。税制・為替の詳細は未対応です。
       </footer>
     </div>
   )

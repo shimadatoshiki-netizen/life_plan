@@ -16,15 +16,17 @@ export function Button({
   type = 'button',
   tone = 'default',
   disabled = false,
+  pressed,
 }: {
   children: ReactNode
   onClick?: () => void
   type?: 'button' | 'submit'
   tone?: 'default' | 'primary'
   disabled?: boolean
+  pressed?: boolean
 }) {
   return (
-    <button type={type} className={`btn ${tone === 'primary' ? 'btn-primary' : ''}`} onClick={onClick} disabled={disabled}>
+    <button type={type} className={`btn ${tone === 'primary' ? 'btn-primary' : ''}`} onClick={onClick} disabled={disabled} aria-pressed={pressed}>
       {children}
     </button>
   )

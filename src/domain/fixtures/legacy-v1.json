@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "dataset": "real",
+  "theme": "dark",
+  "assets": [
+    {
+      "id": "fixture-cash",
+      "name": "匿名預金",
+      "category": "ordinary_deposit",
+      "accountSystem": "general",
+      "scope": "personal",
+      "balance": 1600000,
+      "acquisitionCost": 0,
+      "marketValue": 1600000,
+      "liquidity": "immediate",
+      "updatedOn": "2026-10-01"
+    }
+  ],
+  "snapshots": [],
+  "items": [
+    {
+      "id": "fixture-income",
+      "month": "2026-10",
+      "name": "匿名収入",
+      "kind": "income",
+      "amount": 320000,
+      "status": "confirmed",
+      "source": "manual",
+      "scope": "personal"
+    }
+  ],
+  "recurring": [],
+  "templates": [],
+  "scenarios": [
+    {
+      "id": "plan-current",
+      "name": "匿名の修正案",
+      "parts": [],
+      "original": null,
+      "latest": null,
+      "revision": {
+        "savedOn": "2026-10-03",
+        "reason": "匿名fixture",
+        "assumptions": { "expectedReturnBps": 100, "inflationBps": 0 },
+        "living": 190000,
+        "investment": 100000
+      }
+    }
+  ],
+  "history": [{ "id": "fixture-event", "at": "2026-10-03T00:00:00Z", "summary": "匿名記録" }]
+}

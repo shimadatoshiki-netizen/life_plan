@@ -7,8 +7,10 @@ import { currentMonth, latestMonth, shiftMonth, todayIso, yearOf } from '../doma
 import { monthsInPeriod } from '../domain/review.ts'
 import type { Asset, CashflowItem, WidgetConfig, WidgetId, WidgetPeriod } from '../domain/types.ts'
 import { useStore } from '../state/store.tsx'
+import { DECISION_THEMES } from '../domain/decisionThemes.ts'
 import { AllocationPie, TrendChart, YearTable } from './Charts.tsx'
 import { CashflowBar } from './CashflowBar.tsx'
+import { StartingPoint } from './StartingPoint.tsx'
 import { Card, Money, Notice } from './ui.tsx'
 import { YenPad } from './YenPad.tsx'
 
@@ -87,6 +89,24 @@ function HomeBody({
   return (
     <div className="grid gap-3">
       {notice ? <Notice>{notice}</Notice> : null}
+      <StartingPoint />
+      <Card title="人生から考える">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm muted">今考えたいテーマを選び、お金・時間・価値観・経験から比べます。</p>
+          <div className="flex flex-wrap gap-2">
+            {DECISION_THEMES.map(({ id, title }) => (
+              <a key={id} className="btn btn-primary inline-block" href={`#/scenario?decision=${id}`}>{title}</a>
+            ))}
+          </div>
+        </div>
+      </Card>
+      <Card title="今の生活から考える">
+        <p className="text-sm">生活を支える収入・住まい・人とのつながりを、変わった場合の代替手段と一緒に考えます。</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <a className="btn" href="#/analysis?focus=life">今の生活から気づきを探す</a>
+          {data.planSnapshots[0] ? <a className="btn" href={`#/scenario?plan=${encodeURIComponent(data.planSnapshots[0].scenarioId)}`}>メインプランを見直す</a> : null}
+        </div>
+      </Card>
       <Card>
         <p className="text-sm muted">総資産</p>
         <p className="num text-4xl font-semibold tracking-tight md:text-5xl">{formatMan(figureAssets)}</p>
